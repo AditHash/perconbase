@@ -39,13 +39,14 @@ Run this with the server running and the same two tokens exported. It needs `cur
 
 - **Authorship** comes from the authenticated token, never from the arguments. A field such as `"author": "B"` is rejected as unknown.
 - **Accepted text** is stored exactly as sent, including surrounding whitespace.
+- **Bearer scheme** is matched case-insensitively (`Bearer`, `bearer`, `BEARER` and so on), as RFC 9110 section 11.1 requires. The token itself must match exactly.
 
 ## Error behaviour
 
 | Case | Response |
 |---|---|
-| No `Authorization` header, a non-Bearer scheme, or an unknown token | HTTP 401 with `WWW-Authenticate: Bearer` |
-| A client using a session that another client created | HTTP 403 |
+| No `Authorization` header, a scheme other than Bearer, a missing token, or an unknown token, on any method (POST, GET, DELETE), including requests inside an existing session | HTTP 401 with `WWW-Authenticate: Bearer` |
+| A client using a session that another client created, on any method (POST, GET, DELETE) | HTTP 403; the session and its data are unaffected |
 | B calls `create_memory` | A tool result with `isError: true` ("permission denied"), state unchanged |
 | Invalid arguments (missing, blank, too long, wrong type, extra field) | JSON-RPC error `-32602` (invalid params), state unchanged |
 
@@ -63,33 +64,36 @@ $ cargo clippy --locked --all-targets -- -D warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s)
 
 $ cargo test --locked
-test tests::content_rules ... ok
+test tests::bearer_scheme_parsing ... ok
 test tests::credentials_fail_closed ... ok
-test result: ok. 2 passed; 0 failed
+test tests::content_rules ... ok
+test result: ok. 3 passed; 0 failed
 test b_cannot_write ... ok
 test a_writes_and_b_reads_in_separate_session ... ok
+test bearer_scheme_is_case_insensitive ... ok
 test binary_fails_closed ... ok
 test cross_client_session_reuse_fails ... ok
-test discovery_lists_exactly_two_tools ... ok
 test boundary_and_text_preserved ... ok
 test invalid_credentials_fail ... ok
+test discovery_lists_exactly_two_tools ... ok
 test restart_clears_data ... ok
 test malformed_writes_leave_state_unchanged ... ok
-test result: ok. 9 passed; 0 failed
+test session_methods_require_owner_credentials ... ok
+test result: ok. 11 passed; 0 failed
 ```
 
 All the checks the plan specifies were run, and none were skipped.
 
 ### Requirement by requirement
 
-The integration tests in `tests/m1.rs` all go through MCP over HTTP. Most use the rmcp client with the reqwest transport. The 401 and 403 status checks send raw HTTP/1.1 requests over a Tokio TCP stream, because asserting exact status codes needs raw access.
+The integration tests in `tests/m1.rs` all go through MCP over HTTP. Most use the rmcp client with the reqwest transport. The 401, 403 and per-method session checks send raw HTTP/1.1 requests over a Tokio TCP stream, because asserting exact status codes, letter-case variants of the scheme and GET or DELETE on a session needs raw access.
 
 | Plan item | Evidence |
 |---|---|
 | 1. Stack, loopback `/mcp`, in memory, restart clears | `cargo tree --depth 1` shows direct dependencies: axum, rmcp, schemars, serde, serde_json, tokio, plus rmcp's client and reqwest features as a dev-dependency. No others. `Cargo.lock` is committed. The test `restart_clears_data` and the restart step of the smoke run below show the profile empty after a restart. |
-| 2. Two credentials, fail closed, per-request auth, session binding, server-side authorship, A creates and B reads | Fail closed: `credentials_fail_closed` (unit) and `binary_fails_closed` (runs the real binary with missing, empty and identical tokens, and checks that no value is echoed). Bad credentials: `invalid_credentials_fail`. Session binding: `cross_client_session_reuse_fails`, which shows 403 for B and 202 for the owner. Permissions: `b_cannot_write`. Authorship: `a_writes_and_b_reads_in_separate_session`, where the stored author is `"A"`, and the malformed-write case where `"author":"B"` is rejected. |
+| 2. Two credentials, fail closed, per-request auth, session binding, server-side authorship, A creates and B reads | Fail closed: `credentials_fail_closed` (unit) and `binary_fails_closed` (runs the real binary with missing, empty and identical tokens, and checks that no value is echoed). Bad credentials: `invalid_credentials_fail`. Bearer scheme in any letter case accepted, other schemes and malformed values rejected: `bearer_scheme_is_case_insensitive` and the `bearer_scheme_parsing` unit test. Session binding: `cross_client_session_reuse_fails` (POST, 403 for B and 202 for the owner) and `session_methods_require_owner_credentials`. The second test covers POST, GET and DELETE on an existing session. Each request without a token or with a wrong token gets 401, and each request from B gets 403. No denied response contains the stored record, and A's session survives the denied DELETEs with its one record intact. As a control, A's own DELETE ends the session, and a later request gets 404. Permissions: `b_cannot_write`. Authorship: `a_writes_and_b_reads_in_separate_session`, where the stored author is `"A"`, and the malformed-write case where `"author":"B"` is rejected. |
 | 3. Exactly two tools, argument rules, result shape | `discovery_lists_exactly_two_tools` (names, plus a schema with `required: ["content"]` and `additionalProperties: false`). `boundary_and_text_preserved` (500 × `é` accepted; padded text preserved). `malformed_writes_leave_state_unchanged` (nine invalid inputs, each `-32602`, profile unchanged). |
-| 4. Tests over MCP/HTTP | All nine integration tests above, plus the smoke transcript below. |
+| 4. Tests over MCP/HTTP | All eleven integration tests above, plus the smoke transcript below. |
 | 5. Hosted client needs | [Hosted clients](#hosted-clients-authentication-and-https-requirement-5), below. This is documentation only and was not demonstrated. |
 
 ### Smoke run against the real binary on port 8001

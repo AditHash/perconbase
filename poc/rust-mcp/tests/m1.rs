@@ -89,19 +89,32 @@ async fn profile(client: &Client) -> Value {
         .expect("get_profile has no structured content")
 }
 
-/// Raw HTTP/1.1 request; returns status code and lowercased headers.
-async fn raw_post(
+struct RawResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    /// Read only for error responses; success responses may be open-ended SSE streams.
+    body: String,
+}
+
+/// Raw HTTP/1.1 request with a literal `Authorization` value (or none).
+async fn raw(
+    method: &str,
     addr: SocketAddr,
-    token: Option<&str>,
+    authorization: Option<&str>,
     session: Option<&str>,
     body: &str,
-) -> (u16, Vec<(String, String)>) {
+) -> RawResponse {
     let mut req = format!(
-        "POST /mcp HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
+        "{method} /mcp HTTP/1.1\r\nHost: {addr}\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\n"
     );
-    if let Some(t) = token {
-        req.push_str(&format!("Authorization: Bearer {t}\r\n"));
+    if !body.is_empty() {
+        req.push_str(&format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\n",
+            body.len()
+        ));
+    }
+    if let Some(a) = authorization {
+        req.push_str(&format!("Authorization: {a}\r\n"));
     }
     if let Some(s) = session {
         req.push_str(&format!("Mcp-Session-Id: {s}\r\n"));
@@ -113,17 +126,20 @@ async fn raw_post(
     stream.write_all(req.as_bytes()).await.unwrap();
     let mut buf = Vec::new();
     let mut chunk = [0u8; 1024];
-    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+    let head_end = loop {
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i;
+        }
         let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut chunk))
             .await
             .expect("timed out reading response headers")
             .unwrap();
         assert!(n > 0, "connection closed before headers");
         buf.extend_from_slice(&chunk[..n]);
-    }
-    let head = String::from_utf8_lossy(&buf);
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
     let mut lines = head.split("\r\n");
-    let status = lines
+    let status: u16 = lines
         .next()
         .unwrap()
         .split(' ')
@@ -131,12 +147,44 @@ async fn raw_post(
         .unwrap()
         .parse()
         .unwrap();
-    let headers = lines
-        .take_while(|l| !l.is_empty())
+    let headers: Vec<(String, String)> = lines
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
         .collect();
-    (status, headers)
+    let mut rest = buf[head_end + 4..].to_vec();
+    if status >= 400 {
+        loop {
+            match tokio::time::timeout(Duration::from_secs(10), stream.read(&mut chunk)).await {
+                Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break,
+                Ok(Ok(n)) => rest.extend_from_slice(&chunk[..n]),
+            }
+        }
+    }
+    RawResponse {
+        status,
+        headers,
+        body: String::from_utf8_lossy(&rest).into_owned(),
+    }
+}
+
+/// POST with `Authorization: Bearer <token>`; returns status code and headers.
+async fn raw_post(
+    addr: SocketAddr,
+    token: Option<&str>,
+    session: Option<&str>,
+    body: &str,
+) -> (u16, Vec<(String, String)>) {
+    let auth = token.map(|t| format!("Bearer {t}"));
+    let res = raw("POST", addr, auth.as_deref(), session, body).await;
+    (res.status, res.headers)
+}
+
+fn session_id(headers: &[(String, String)]) -> String {
+    headers
+        .iter()
+        .find(|(k, _)| k == "mcp-session-id")
+        .map(|(_, v)| v.clone())
+        .expect("no session id returned")
 }
 
 const INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"raw-test","version":"0"}}}"#;
@@ -249,6 +297,103 @@ async fn cross_client_session_reuse_fails() {
     // Control: the owner can still use its own session.
     let (status, _) = raw_post(server.addr, Some(TOKEN_A), Some(&session), INITIALIZED).await;
     assert_eq!(status, 202);
+    server.stop().await;
+}
+
+// Review follow-up: the auth scheme name is case-insensitive (RFC 9110, section 11.1);
+// other schemes and bad credentials are still rejected.
+#[tokio::test]
+async fn bearer_scheme_is_case_insensitive() {
+    let server = Server::start().await;
+    for scheme in ["Bearer", "bearer", "BEARER", "bEaReR"] {
+        for token in [TOKEN_A, TOKEN_B] {
+            let auth = format!("{scheme} {token}");
+            let res = raw("POST", server.addr, Some(&auth), None, INITIALIZE).await;
+            assert_eq!(res.status, 200, "{scheme} rejected");
+            session_id(&res.headers);
+        }
+    }
+    let rejected = [
+        format!("Basic {TOKEN_A}"),
+        format!("Token {TOKEN_A}"),
+        format!("BearerX {TOKEN_A}"),
+        format!("Bearer{TOKEN_A}"),
+        format!("bearer {TOKEN_A}x"),
+        format!("BEARER {}", TOKEN_A.to_uppercase()),
+        TOKEN_A.to_owned(),
+        "Bearer".to_owned(),
+        "bearer ".to_owned(),
+        "BEARER    ".to_owned(),
+        "bearer wrong-token".to_owned(),
+    ];
+    for auth in &rejected {
+        let res = raw("POST", server.addr, Some(auth), None, INITIALIZE).await;
+        assert_eq!(res.status, 401, "accepted {auth:?}");
+        assert!(res.headers.iter().all(|(k, _)| k != "mcp-session-id"));
+    }
+    server.stop().await;
+}
+
+// Review follow-up: every method on an existing session needs credentials, and only
+// the owning client may use it. Denials disclose no data and change no state.
+#[tokio::test]
+async fn session_methods_require_owner_credentials() {
+    let server = Server::start().await;
+    let marker = "m1-session-marker-4d91";
+    let a_auth = format!("Bearer {TOKEN_A}");
+    let b_auth = format!("Bearer {TOKEN_B}");
+
+    let init = raw("POST", server.addr, Some(&a_auth), None, INITIALIZE).await;
+    assert_eq!(init.status, 200);
+    let sa = session_id(&init.headers);
+    let ready = raw("POST", server.addr, Some(&a_auth), Some(&sa), INITIALIZED).await;
+    assert_eq!(ready.status, 202);
+    let write = format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"create_memory","arguments":{{"content":"{marker}"}}}}}}"#
+    );
+    assert_eq!(
+        raw("POST", server.addr, Some(&a_auth), Some(&sa), &write)
+            .await
+            .status,
+        200
+    );
+
+    let read = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_profile","arguments":{}}}"#;
+    let attempts: [(&str, &str); 3] = [("POST", read), ("GET", ""), ("DELETE", "")];
+    for (method, body) in attempts {
+        for auth in [None, Some("Bearer wrong-token")] {
+            let res = raw(method, server.addr, auth, Some(&sa), body).await;
+            assert_eq!(res.status, 401, "{method} with {auth:?}");
+            assert!(!res.body.contains(marker), "{method} 401 disclosed data");
+        }
+        let res = raw(method, server.addr, Some(&b_auth), Some(&sa), body).await;
+        assert_eq!(res.status, 403, "B {method} on A's session");
+        assert!(!res.body.contains(marker), "{method} 403 disclosed data");
+        assert!(res.headers.iter().all(|(k, _)| k != "mcp-session-id"));
+    }
+
+    // State unchanged: A's session survived the denied DELETEs and still has one record.
+    let after = raw("POST", server.addr, Some(&a_auth), Some(&sa), read).await;
+    assert_eq!(
+        after.status, 200,
+        "A's session was closed by a denied request"
+    );
+    let b = connect(&server.url(), TOKEN_B).await.unwrap();
+    assert_eq!(
+        profile(&b).await,
+        json!({ "records": [{ "id": 1, "content": marker, "author": "A" }] })
+    );
+    b.cancel().await.unwrap();
+
+    // Control: the owner's DELETE does end the session, so the denied ones were real attempts.
+    let close = raw("DELETE", server.addr, Some(&a_auth), Some(&sa), "").await;
+    assert!(
+        (200..300).contains(&close.status),
+        "owner DELETE got {}",
+        close.status
+    );
+    let gone = raw("POST", server.addr, Some(&a_auth), Some(&sa), read).await;
+    assert_eq!(gone.status, 404, "session still usable after owner DELETE");
     server.stop().await;
 }
 

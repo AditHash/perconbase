@@ -263,13 +263,25 @@ fn status(code: StatusCode, body: &'static str) -> Response {
     res
 }
 
+/// Extracts the credential from an `Authorization: Bearer <token>` value.
+/// The scheme name is case-insensitive (RFC 9110, section 11.1); any other
+/// scheme, or a missing token, yields `None`.
+pub fn bearer_token(value: &str) -> Option<&str> {
+    let (scheme, token) = value.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = token.trim_start_matches(' ');
+    (!token.is_empty()).then_some(token)
+}
+
 /// Authenticates every request, binds sessions to the client that created them.
 async fn authenticate(State(state): State<AuthState>, mut req: Request, next: Next) -> Response {
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
+        .and_then(bearer_token);
     let Some(client) = token.and_then(|t| state.credentials.authenticate(t)) else {
         return status(StatusCode::UNAUTHORIZED, "unauthorized");
     };
@@ -376,6 +388,25 @@ mod tests {
         assert_eq!(creds.authenticate("a-toke"), None);
         assert_eq!(creds.authenticate(""), None);
         assert!(!format!("{creds:?}").contains("token"));
+    }
+
+    #[test]
+    fn bearer_scheme_parsing() {
+        for v in ["Bearer t", "bearer t", "BEARER t", "bEaReR t", "Bearer   t"] {
+            assert_eq!(bearer_token(v), Some("t"), "{v:?}");
+        }
+        for v in [
+            "Basic t",
+            "Bearert",
+            "Bearer",
+            "Bearer ",
+            "bearer   ",
+            "t",
+            "",
+            "BearerX t",
+        ] {
+            assert_eq!(bearer_token(v), None, "{v:?}");
+        }
     }
 
     #[test]
