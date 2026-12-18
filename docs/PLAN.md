@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 1 · 2026-12-18 · Aditya approved M1 on 2026-12-18. Claude may implement M1 only. ChatGPT owns the plan and reviews the implementation.
+Revision 2 · 2026-12-18 · M1 merged. Aditya approved M2 implementation. ChatGPT plans and reviews. Claude implements.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -16,7 +16,7 @@ Revision 1 · 2026-12-18 · Aditya approved M1 on 2026-12-18. Claude may impleme
 
 ## M2 — authenticated remote connector proof
 
-Status: planning. Aditya requested this plan. M2 implementation and any billable hosting or public deployment are not yet approved. M1 was merged in PR #1 on 2026-12-18. Continue using dummy data only.
+Aditya approved M2 implementation on 2026-12-18. Start locally with synthetic data. Public exposure and billable hosting remain pending. M1 merged in PR #1.
 
 ### Goal and boundaries
 
@@ -30,6 +30,16 @@ Demonstrate that ChatGPT and Claude can connect to the same authenticated HTTPS 
 4. Configure two separate authorization grants with explicit policies. Grant A can read and create, and grant B can read only. Enforce authorization server-side for every tool call, including direct calls that ignore tool annotations. Derive attribution from the validated identity. If the identity provider cannot distinguish the two grants securely, stop rather than silently sharing privileges.
 5. Document a local TLS test setup and an HTTPS deployment on a single host with a reverse proxy, including Docker Compose, health checks and explicit bind addresses. The public endpoint must require authentication. Explain TLS termination, secret provisioning through environment or secret files outside Git, access log redaction, origin and host validation, teardown, token revocation and a kill switch. Do not deploy automatically. Treat a laptop plus tunnel as an alternative and document its uptime limitation. A VPS has recurring costs and requires an explicit host choice before creation.
 6. Do not log access tokens, authorization codes, secrets, session identifiers or memory contents. Do not commit secrets, user data, databases or generated certificates. Avoid capturing secrets or personal chat contents in test transcripts.
+
+### First task for Claude Code
+
+Start from current main on `claude/m2-oauth` after checking for existing work. Preserve local changes. Keep the new crate, lockfile, tests and local Compose setup in `poc/rust-mcp-oauth/`. Use the M1 Rust stack with reqwest for provider requests. Keep M1 and Python unchanged.
+
+1. Test Keycloak 26.8.3 locally in an isolated realm with `--features=resource-indicators`. This feature is experimental. Verify availability and discovery before continuing. Pin the tested image digest in Compose. Use local TLS, exact redirect URIs and authorization code with S256 PKCE. Disable implicit and password grants. Keep admin access on loopback.
+2. Use predefined clients. OpenAI documents predefined OAuth clients and Claude offers “Your own OAuth client”. Use separate local test registrations with loopback callbacks for the first test. For hosted verification use the exact callbacks shown by each product. Never use wildcards. Configure the Keycloak audience mapper and request the canonical MCP URL as resource at authorization and token exchange.
+3. First prove with a synthetic account that authenticated introspection returns active status, the expected audience, subject, client ID, expiry and scopes. Use a fixed trusted issuer and its verified discovery metadata. Verify revocation, wrong resource rejection and PKCE failure. If any required identity or authorization check cannot be established, report evidence under Questions for the planner before building on that assumption.
+4. Introspect on every request without caching. Deny access on provider failure. Bind sessions to verified issuer, subject and client ID, with one active grant per registration and subject for this probe. Intersect granted scopes with a server allowlist keyed by that identity. Require `memory.read` for reads and `memory.create` for creates. Unknown identities have no permissions.
+5. Test A (read/create) and B (read only) locally. For the two hosted write directions, assign separate read/create registrations to ChatGPT and Claude and a third read-only registration for the denial test. Never elevate B to make a test pass. Report observed results separately from expected behavior.
 
 ### Acceptance checks
 
@@ -46,9 +56,12 @@ Default proposal is a temporary laptop-hosted test with an HTTPS tunnel and a su
 
 ### Delivery
 
-Claude implements M2 after Aditya approves the concrete milestone. Work in a separate branch and submit a draft PR for ChatGPT to manage and review. Keep code and necessary documentation together. Report unmet acceptance checks and blockers, and do not mark M2 complete without real connector results. Record questions in the existing Questions for the planner section.
+Submit a draft PR with local evidence and mark hosted checks pending. ChatGPT manages the PR and review. Stop before opening any public endpoint or provisioning paid resources. Keep code and necessary documentation together. Report unmet acceptance checks and blockers, and do not mark M2 complete without real connector results. Record questions in the existing Questions for the planner section.
 
 ### Sources checked 2026-12-18
+
+- https://www.keycloak.org/securing-apps/mcp-authz-server
+- https://www.keycloak.org/getting-started/getting-started-docker
 
 - https://developers.openai.com/plugins/build/auth
 - https://developers.openai.com/api/docs/guides/custom-mcp-server
