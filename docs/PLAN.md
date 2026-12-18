@@ -14,9 +14,49 @@ Revision 1 · 2026-12-18 · Aditya approved M1 on 2026-12-18. Claude may impleme
 
 **Review and deviations.** ChatGPT checks the diff, tests and evidence against these numbered requirements. Follow AGENTS.md. If a requirement is blocked, report the problem, smallest proposed change and impact under Questions for the planner below. Stop implementation until ChatGPT revises this plan or Aditya directs otherwise. Claude may append a dated handoff entry in this file on the PR branch. Do not rewrite the plan or mark your own review complete.
 
+## M2 — authenticated remote connector proof
+
+Status: planning. Aditya requested this plan. M2 implementation and any billable hosting or public deployment are not yet approved. M1 was merged in PR #1 on 2026-12-18. Continue using dummy data only.
+
+### Goal and boundaries
+
+Demonstrate that ChatGPT and Claude can connect to the same authenticated HTTPS MCP server, and that separate authorized connections receive independently configurable read and create permissions. Keep the existing Rust M1 loopback probe intact. No personal data, durable memories, full CRUD, production release, dashboard, or unauthenticated public tool calls are in scope.
+
+### Design
+
+1. Implement the M2 server in Rust using the official MCP SDK, Streamable HTTP, and a separate in-memory store. Preserve M1. Expose the same two tools, `get_profile` and `create_memory`. Advertise accurate read-only and write annotations. Reuse validation semantics from M1.
+2. Use an established OAuth 2.1-compatible authorization server, not a custom OAuth implementation. The MCP resource server must publish RFC 9728 protected-resource metadata and direct clients to the authorization server discovery metadata. Support authorization code with PKCE and a client registration approach actually supported by both the chosen authorization server and the two clients. Confirm details before selecting the provider; record product, version, configuration and evidence in the existing M2 section of this plan. If no compatible self-hostable provider is established, stop and report the blocker.
+3. Validate each access token at the resource server. Validate issuer, audience/resource, signature or introspection response, expiry, and scopes according to token type and provider documentation. Fail closed on missing, invalid, expired, wrong-audience or revoked credentials. Verify client identity and the user-granted connection using authenticated token claims or provider introspection. Do not trust a claimed client name or arbitrary request field. Bind stateful sessions to the authenticated connection. Document supported token revocation and propagation limitations.
+4. Configure two separate authorization grants with explicit policies. Grant A can read and create, and grant B can read only. Enforce authorization server-side for every tool call, including direct calls that ignore tool annotations. Derive attribution from the validated identity. If the identity provider cannot distinguish the two grants securely, stop rather than silently sharing privileges.
+5. Document a local TLS test setup and an HTTPS deployment on a single host with a reverse proxy, including Docker Compose, health checks and explicit bind addresses. The public endpoint must require authentication. Explain TLS termination, secret provisioning through environment or secret files outside Git, access log redaction, origin and host validation, teardown, token revocation and a kill switch. Do not deploy automatically. Treat a laptop plus tunnel as an alternative and document its uptime limitation. A VPS has recurring costs and requires an explicit host choice before creation.
+6. Do not log access tokens, authorization codes, secrets, session identifiers or memory contents. Do not commit secrets, user data, databases or generated certificates. Avoid capturing secrets or personal chat contents in test transcripts.
+
+### Acceptance checks
+
+- Automated tests cover OAuth discovery and invalid or absent, expired, wrong-issuer, wrong-audience and insufficient-scope tokens. Test PKCE and token verification using the chosen provider's supported flow and fixtures. Include an authenticated cross-client session reuse denial and tests confirming that bearer tokens cannot raise permissions.
+- Run formatting, Clippy and the full test suite for both M1 and M2. Document exact commands, dependency versions, pass/fail output, and the commit tested. Add integration tests for permitted A write and read, B read and denied B write against one shared store. Demonstrate a clean restart clears dummy data.
+- Verify TLS and authentication from an external client against the chosen endpoint before connecting assistants. Test a rejected unauthenticated request. Record only redacted evidence.
+- Connect ChatGPT and Claude using separate grants. Record exact product surface, plan, available settings, OAuth registration mechanism, and supported negotiated MCP protocol. Invoke each tool deliberately and record whether human confirmations appear.
+- Demonstrate ChatGPT creates a unique dummy marker and Claude reads it, then Claude creates a second marker and ChatGPT reads it. Use a separate read-only connection to demonstrate a create denial. If the UI prevents configuring or invoking a read-only connection, record it as a blocker and verify denial with a protocol client; do not claim the hosted permission test passed.
+- A successful M2 requires the two real-client cross-read tests and hosted permission test. Record blockers explicitly and distinguish documented behavior from observed results. Tear down the test endpoint and revoke test credentials after verification unless the owner chooses otherwise.
+
+### Hosting decision before deployment
+
+Default proposal is a temporary laptop-hosted test with an HTTPS tunnel and a supported OAuth provider, provided no new charge or persistent external service is needed. This is a proposal, not a deployment authorization. A chosen tunnel/provider, cost, reachable hostname, and consent/interaction requirements must be identified before starting. A VPS remains an alternative if continuous availability is desired.
+
+### Delivery
+
+Claude implements M2 after Aditya approves the concrete milestone. Work in a separate branch and submit a draft PR for ChatGPT to manage and review. Keep code and necessary documentation together. Report unmet acceptance checks and blockers, and do not mark M2 complete without real connector results. Record questions in the existing Questions for the planner section.
+
+### Sources checked 2026-12-18
+
+- https://developers.openai.com/plugins/build/auth
+- https://developers.openai.com/api/docs/guides/custom-mcp-server
+- https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+- https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities
+
 ### Later milestones (pending review)
 
-- M2 — Test authenticated HTTPS with real ChatGPT and Claude connectors using dummy data. Verify one writes and the other reads, then verify a denied write. Record any platform limitations before choosing a deployment or migration path.
 - M3 — Decide the storage and approval policies first. Then test persistent CRUD, scoped search, version conflicts, deletion, audit and backup recovery.
 - M4 — Owner controls, import/export and self-hosting documentation. Verify access revocation and recovery before using personal data.
 
