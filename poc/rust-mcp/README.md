@@ -126,7 +126,7 @@ The server's output for the whole run was the single line `listening on http://1
 
 ## Hosted clients: authentication and HTTPS (requirement 5)
 
-Research for M2. Nothing in this file was tested against a real hosted client. M1 ran only on loopback, and **local tests alone cannot establish hosted compatibility**.
+Research for M2. Nothing in this section was tested against a real hosted client. M1 ran only on loopback, and **local tests alone cannot establish hosted compatibility**.
 
 Sources were read on 2026-12-18. The summaries below are paraphrased, and each one is labelled:
 - **Documented:** an official source says so.
