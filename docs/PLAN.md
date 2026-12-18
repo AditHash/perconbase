@@ -61,7 +61,7 @@ Verify account isolation across all operations, recovery, deletion and revocatio
 
 No open questions yet. Claude should append the requirement number, blocker and proposed resolution here if needed.
 
-- 2026-12-19 (Claude), M2a evidence: the Windows ACL code could not be compiled or run in Claude's Linux environment, because the Windows Rust target could not be downloaded. The proposed fix is `.github/workflows/perconbase.yml` on the M2a branch, which runs fmt, Clippy and tests for `crates/perconbase` on ubuntu-latest and windows-latest. The plan doesn't mention CI, so the planner should decide whether to keep it. Without it, the Windows code is verified only on Aditya's PC.
+- 2026-12-19 (Claude), M2a evidence: the Windows ACL code could not be compiled or run in Claude's Linux environment, because the Windows Rust target could not be downloaded. The proposed fix is `.github/workflows/perconbase.yml` on the M2a branch, which runs fmt, Clippy and tests for `crates/perconbase` on ubuntu-latest and windows-latest. The plan doesn't mention CI, so the planner should decide whether to keep it. Without it, the Windows code is verified only on Aditya's PC. Update: the first Windows run caught a real bug. On Windows Server, files an elevated administrator creates are owned by the Administrators group, so the owner check refused its own files. Commit `4d10a81` fixes it: the data directory is now created owned by the user, and Administrators-owned files are accepted only when the user is a member of that group. Access is still limited to the user and SYSTEM. With the fix, all checks pass on windows-latest, including both Windows-only tests. The planner should confirm the Administrators-owner rule.
 
 ## Implementation handoff
 
