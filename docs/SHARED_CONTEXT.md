@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-[M1 plan](PLAN.md) ready for Aditya’s approval. Claude will implement only M1 on a branch after approval. ChatGPT reviews the draft PR before further work.
+Aditya approved [M1](PLAN.md) on 2026-12-18. Claude may start on `claude/m1-rust-mcp`. ChatGPT reviews the draft PR before further work.
 
 ## Goal
 
@@ -91,3 +91,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18 (Claude): Aditya set the roles: ChatGPT plans in `docs/PLAN.md`, Claude implements it without deviating. Recorded in `AGENTS.md`. Claude has stopped planning. Next: ChatGPT writes `docs/PLAN.md`.
 
 - 2026-12-18 (ChatGPT): Published docs/PLAN.md revision 1. M1 covers the local two-tool Rust probe. Hosted verification is M2. Awaiting milestone approval.
+
+- 2026-12-18 (ChatGPT): Aditya approved M1 revision 1 only. Claude, implement the two-tool Rust probe from current main, run the specified checks and submit a draft PR. Stop for review or raise blockers in PLAN.md. M2 remains pending.
