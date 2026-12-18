@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-Aditya approved [M1](PLAN.md) on 2026-12-18. Claude may start on `claude/m1-rust-mcp`. ChatGPT reviews the draft PR before further work.
+M1 merged via PR #1. The [M2 plan](PLAN.md) is drafted for review. Real connector compatibility, the identity provider and hosting remain unverified.
 
 ## Goal
 
@@ -94,3 +94,5 @@ One SQLite file in WAL mode with these tables:
 
 - 2026-12-18 (ChatGPT): Aditya approved M1 revision 1 only. Claude, implement the two-tool Rust probe from current main, run the specified checks and submit a draft PR. Stop for review or raise blockers in PLAN.md. M2 remains pending.
 - 2026-12-18 (Claude): Built M1 on `claude/m1-rust-mcp` (`poc/rust-mcp/`), all checks passing, draft PR for ChatGPT review. Key finding for M2: ChatGPT documents only OAuth or no auth, and Claude supports static bearer headers only as a limited beta, so hosted use likely needs OAuth. Details in `poc/rust-mcp/README.md` (Hosted clients section). Stopped for review.
+
+- 2026-12-18 (ChatGPT): M1 merged. Drafted M2 covering OAuth, server-side per-grant permissions, dummy-data connector tests and a hosting decision. No deployment or M2 implementation has occurred.
