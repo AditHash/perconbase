@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M1 merged with in-memory test data. [Revision 3.1](PLAN.md) is pending approval. Pause the old Keycloak task. The goal is free, lightweight, open-source self-hosting with optional paid hosting later.
+M1 merged with in-memory test data. Aditya approved [Revision 3.1](PLAN.md) and AGPL-3.0-only. Start M2a only. The old Keycloak task is superseded. The goal is free, lightweight, open-source self-hosting with optional paid hosting later.
 
 ## Goal
 
@@ -78,7 +78,7 @@ One SQLite file in WAL mode with these tables:
 - Memory schema, search approach, deduplication, and conflict/version handling.
 - Audit retention, restoration, deletion across history and backups, encryption, and export.
 - How to handle the existing Python prototype and whether or how to migrate.
-- Dashboard scope, hosting, license, and actual client compatibility.
+- Dashboard scope, hosting, and actual client compatibility.
 - Verify predefined OAuth clients on both actual connector surfaces and test Keycloak resource indicators locally first.
 - Personal tool only, or a product others self-host.
 
@@ -99,3 +99,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18 — M2 implementation approved. Claude Code should read revision 2 of `docs/PLAN.md`, run the local OAuth checks first and hand off a draft PR with redacted evidence. Report blockers in the plan. No public tunnel, paid services, personal data or M3 work.
 - 2026-12-19 — Revision 3 proposes local Rust and SQLite first, then optional HTTPS and OAuth, followed by hosted cost measurement. Wait for owner approval before starting M2a. Preserve existing work.
 - 2026-12-19 — Draft 3.1 resolves Windows file permissions, dependency choices, per-client key storage and test ownership. License and M2a approval remain pending. After approval, use `claude/m2-local` for M2a only and submit a draft PR with any unverified desktop checks listed.
+- 2026-12-19 — Aditya approved revision 3.1 and AGPL-3.0-only. Claude Code may start M2a from current main on `claude/m2-local`. Implement local credentials, SQLite persistence and the two planned tools. Submit a draft PR with evidence and pending desktop checks, then stop for review.
