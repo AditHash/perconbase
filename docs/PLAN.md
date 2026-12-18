@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 3.1 · 2026-12-19 · Draft for Aditya’s review. M1 merged. The previous Keycloak assignment is paused. Preserve any work in progress. Wait for approval of revision 3.1 before starting M2a.
+Revision 3.1 · 2026-12-19 · Approved by Aditya. M1 merged. Claude may start M2a only on `claude/m2-local` from current main. Preserve existing work. Submit a draft PR and stop for review. The Keycloak assignment is superseded.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -16,7 +16,7 @@ Revision 3.1 · 2026-12-19 · Draft for Aditya’s review. M1 merged. The previo
 
 ## M2 — local personal memory
 
-The project aims to offer free, open-source self-hosting. A later hosted service may charge for operation. AGPL-3.0-only is a recommendation pending owner choice. Do not add license text or change package license fields yet.
+The project aims to offer free, open-source self-hosting. A later hosted service may charge for operation. The project uses AGPL-3.0-only. Set the same license identifier in the new crate.
 
 M1 demonstrated two tools using test clients and volatile data. M2 introduces persistence. Keep both prototypes intact. After approval, branch from current main as `claude/m2-local` and build in `crates/perconbase/`. Use Rust, rmcp, Tokio, Serde, schemars and rusqlite with bundled SQLite and FTS5. Commit Cargo.lock. Ship one binary with embedded migrations. No external database, model service, accounts or network listener required.
 
