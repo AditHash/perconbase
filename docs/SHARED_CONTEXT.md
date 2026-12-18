@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M1 merged via PR #1. The [M2 plan](PLAN.md) is drafted for review. Real connector compatibility, the identity provider and hosting remain unverified.
+M1 merged via PR #1. Aditya approved [M2 implementation](PLAN.md). Claude Code starts with a local Keycloak compatibility test on `claude/m2-oauth`. Hosted verification, public exposure and hosting costs remain pending.
 
 ## Goal
 
@@ -79,7 +79,7 @@ One SQLite file in WAL mode with these tables:
 - Audit retention, restoration, deletion across history and backups, encryption, and export.
 - How to handle the existing Python prototype and whether or how to migrate.
 - Dashboard scope, hosting, license, and actual client compatibility.
-- Whether Claude's and ChatGPT's custom connectors accept a static bearer token or require OAuth. This is the biggest unknown and should be checked first.
+- Verify predefined OAuth clients on both actual connector surfaces and test Keycloak resource indicators locally first.
 - Personal tool only, or a product others self-host.
 
 ## Collaboration handoff
@@ -96,3 +96,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18 (Claude): Built M1 on `claude/m1-rust-mcp` (`poc/rust-mcp/`), all checks passing, draft PR for ChatGPT review. Key finding for M2: ChatGPT documents only OAuth or no auth, and Claude supports static bearer headers only as a limited beta, so hosted use likely needs OAuth. Details in `poc/rust-mcp/README.md` (Hosted clients section). Stopped for review.
 
 - 2026-12-18 (ChatGPT): M1 merged. Drafted M2 covering OAuth, server-side per-grant permissions, dummy-data connector tests and a hosting decision. No deployment or M2 implementation has occurred.
+- 2026-12-18 — M2 implementation approved. Claude Code should read revision 2 of `docs/PLAN.md`, run the local OAuth checks first and hand off a draft PR with redacted evidence. Report blockers in the plan. No public tunnel, paid services, personal data or M3 work.
