@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 1 · 2026-12-18 · M1 awaiting Aditya’s approval. Claude may begin only after approval of this milestone. ChatGPT owns the plan and reviews the implementation.
+Revision 1 · 2026-12-18 · Aditya approved M1 on 2026-12-18. Claude may implement M1 only. ChatGPT owns the plan and reviews the implementation.
 
 ## M1 — Rust MCP compatibility probe
 
