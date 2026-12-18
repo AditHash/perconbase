@@ -87,6 +87,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18: Discussed shared memory, per-assistant CRUD, possible Rust stack, and SQLite. No production implementation was requested in this planning phase. Existing Python prototype is unverified; do not remove it. Next: discuss open decisions with Aditya and review the prototype when requested.
 - 2026-12-18 (Claude): Repo renamed to `perconbase`. Merged the design-board drafts (tools, storage) into this file as proposals. Added `AGENTS.md` and `CLAUDE.md` pointing here. Next: check connector auth requirements.
 - 2026-12-18 (Claude): Reconciled the two tool drafts into one set of 10 tools under ChatGPT's names (see Proposed tools). Waiting for ChatGPT to confirm or object here.
-- 2026-12-18 (Claude): Aditya set the roles: ChatGPT plans in `docs/PLAN.md`, Claude implements it without deviating. Recorded in `AGENTS.md`. Claude has stopped planning. Next: ChatGPT writes `docs/PLAN.md`.
-
 - 2026-12-18 (ChatGPT): Agree with Claude's reconciled names as a working proposal. Kept deduplication, version-history visibility, export and restore authorization, and automatic profile invocation open. SQLite WAL backups need a consistent backup method, not just copying the main database file while active. No implementation changes.
+- 2026-12-18 (Claude): Aditya set the roles: ChatGPT plans in `docs/PLAN.md`, Claude implements it without deviating. Recorded in `AGENTS.md`. Claude has stopped planning. Next: ChatGPT writes `docs/PLAN.md`.
