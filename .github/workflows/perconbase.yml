@@ -1,0 +1,28 @@
+name: perconbase
+
+on:
+  pull_request:
+    paths: ["crates/perconbase/**", ".github/workflows/perconbase.yml"]
+  push:
+    branches: [main]
+    paths: ["crates/perconbase/**", ".github/workflows/perconbase.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: crates/perconbase
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

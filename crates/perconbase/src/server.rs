@@ -1,0 +1,203 @@
+//! stdio MCP server exposing the two M1 tools over persistent storage.
+//!
+//! Each request re-authenticates the process credential against the database, so a revoked
+//! grant stops working on its next call. Permission failures are MCP tool errors; malformed
+//! arguments are JSON-RPC invalid-params errors, matching M1.
+
+use std::sync::{Arc, Mutex};
+
+use rmcp::{
+    ErrorData, ServerHandler,
+    handler::server::{common::schema_for_type, wrapper::Parameters},
+    model::{
+        CallToolResult, ContentBlock, Implementation, JsonObject, ServerCapabilities, ServerConfig,
+    },
+    tool, tool_handler, tool_router,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::store::{Caller, Store};
+
+/// Maximum `content` length, counted in Unicode scalar values before trimming (M1 rule).
+pub const MAX_CONTENT_CHARS: usize = 500;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateMemoryArgs {
+    /// Nonblank text, at most 500 characters.
+    pub content: String,
+    /// Include this memory in get_profile. Defaults to false: new memories are private.
+    #[serde(default)]
+    pub profile_visible: Option<bool>,
+}
+
+/// M1 content rules: at most 500 scalar values before trimming, not whitespace-only.
+pub fn validate_content(content: &str) -> Result<(), &'static str> {
+    if content.chars().count() > MAX_CONTENT_CHARS {
+        return Err("content must be at most 500 characters");
+    }
+    if content.trim().is_empty() {
+        return Err("content must not be blank");
+    }
+    Ok(())
+}
+
+#[derive(Clone)]
+pub struct MemoryServer {
+    store: Arc<Mutex<Store>>,
+    token: Arc<str>,
+}
+
+fn denied(msg: &str) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(msg)])
+}
+
+fn storage_error<E>(_: E) -> ErrorData {
+    // Deliberately generic: details could include paths or content.
+    ErrorData::internal_error("storage error", None)
+}
+
+enum Access {
+    Granted(Caller),
+    Denied(CallToolResult),
+}
+
+impl MemoryServer {
+    pub fn new(store: Store, token: String) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            token: token.into(),
+        }
+    }
+
+    /// Run a blocking storage closure off the async runtime.
+    async fn with_store<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Store, &str) -> Result<T, ErrorData> + Send + 'static,
+    ) -> Result<T, ErrorData> {
+        let store = self.store.clone();
+        let token = self.token.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut guard = store.lock().map_err(storage_error)?;
+            f(&mut guard, &token)
+        })
+        .await
+        .map_err(storage_error)?
+    }
+}
+
+/// Re-check the credential and the needed action. Audits denials.
+fn authorize(
+    store: &Store,
+    token: &str,
+    operation: &str,
+    action: &str,
+) -> Result<Access, ErrorData> {
+    let Some(caller) = store.authenticate(token).map_err(storage_error)? else {
+        store
+            .audit(operation, None, None, "unauthenticated", None)
+            .map_err(storage_error)?;
+        return Ok(Access::Denied(denied(
+            "access denied: this client's credential is unknown or has been revoked",
+        )));
+    };
+    if !caller.can(action) {
+        store
+            .audit(
+                operation,
+                Some(caller.owner_id),
+                Some(caller.client_id),
+                "denied",
+                None,
+            )
+            .map_err(storage_error)?;
+        return Ok(Access::Denied(denied(&format!(
+            "permission denied: this client cannot {action} memories"
+        ))));
+    }
+    Ok(Access::Granted(caller))
+}
+
+#[tool_router]
+impl MemoryServer {
+    // Arguments are parsed here, not by rmcp's typed extractor, so invalid arguments are a
+    // JSON-RPC error as in M1. The advertised schema still comes from CreateMemoryArgs.
+    #[tool(
+        description = "Save a memory and return its id. Memories are private unless profile_visible is true. Needs create permission.",
+        input_schema = schema_for_type::<CreateMemoryArgs>()
+    )]
+    async fn create_memory(
+        &self,
+        Parameters(raw): Parameters<JsonObject>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.with_store(move |store, token| {
+            let caller = match authorize(store, token, "create_memory", "create")? {
+                Access::Granted(c) => c,
+                Access::Denied(res) => return Ok(res),
+            };
+            let invalid = |store: &Store, msg: String| -> Result<CallToolResult, ErrorData> {
+                store
+                    .audit(
+                        "create_memory",
+                        Some(caller.owner_id),
+                        Some(caller.client_id),
+                        "invalid",
+                        None,
+                    )
+                    .map_err(storage_error)?;
+                Err(ErrorData::invalid_params(msg, None))
+            };
+            let args: CreateMemoryArgs =
+                match serde_json::from_value(serde_json::Value::Object(raw)) {
+                    Ok(a) => a,
+                    Err(e) => return invalid(store, format!("invalid arguments: {e}")),
+                };
+            if let Err(msg) = validate_content(&args.content) {
+                return invalid(store, msg.to_owned());
+            }
+            let id = store
+                .create_memory(
+                    &caller,
+                    &args.content,
+                    args.profile_visible.unwrap_or(false),
+                )
+                .map_err(storage_error)?;
+            Ok(CallToolResult::structured(json!({ "id": id })))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Return this owner's profile-visible memories with id, content and author, in insertion order. Needs read permission."
+    )]
+    async fn get_profile(&self) -> Result<CallToolResult, ErrorData> {
+        self.with_store(|store, token| {
+            let caller = match authorize(store, token, "get_profile", "read")? {
+                Access::Granted(c) => c,
+                Access::Denied(res) => return Ok(res),
+            };
+            let records = store.profile(caller.owner_id).map_err(storage_error)?;
+            store
+                .audit(
+                    "get_profile",
+                    Some(caller.owner_id),
+                    Some(caller.client_id),
+                    "ok",
+                    None,
+                )
+                .map_err(storage_error)?;
+            Ok(CallToolResult::structured(json!({ "records": records })))
+        })
+        .await
+    }
+}
+
+#[tool_handler]
+impl ServerHandler for MemoryServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("perconbase", env!("CARGO_PKG_VERSION")))
+    }
+}
