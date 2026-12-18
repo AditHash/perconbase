@@ -64,7 +64,7 @@ Real-client status: none of these three has been verified yet. That check is pen
 | Tool | Needs | Arguments | Result |
 |---|---|---|---|
 | `create_memory` | create | `{"content": string, "profile_visible"?: bool}`. Content is nonblank, at most 500 Unicode scalar values counted before trimming, stored exactly as sent. No other fields. | `{"id": n}`. Ids are per owner and start at 1. |
-| `get_profile` | read | `{}` | `{"records": [{"id", "content", "author"}]}`: only active memories created with `profile_visible: true`, in insertion order. `author` is the client name. |
+| `get_profile` | read | `{}` or no arguments. Any key is rejected. | `{"records": [{"id", "content", "author"}]}`: only active memories created with `profile_visible: true`, in insertion order. `author` is the client name. |
 
 New memories are private by default. They're stored, but they don't appear on the profile.
 
@@ -73,7 +73,7 @@ New memories are private by default. They're stored, but they don't appear on th
 | Credential unknown, malformed or revoked at startup | `serve` refuses to start (exit 1). The credential is never echoed. |
 | Credential revoked while running | MCP tool error ("unknown or has been revoked"). No data is returned. |
 | Client lacks the needed action | MCP tool error ("permission denied"). Nothing changes. |
-| Invalid arguments: missing, blank, too long, wrong type, unknown field such as `author`, `owner` or `permissions` | JSON-RPC error `-32602`. Nothing changes. |
+| Invalid arguments: missing, blank, too long, wrong type, unknown field such as `author`, `owner` or `permissions`, or any argument to `get_profile` | JSON-RPC error `-32602`. Nothing changes and no data is returned. |
 
 ## How it is protected
 
@@ -83,7 +83,7 @@ New memories are private by default. They're stored, but they don't appear on th
 - **Storage.** SQLite runs in WAL mode with a 5-second busy timeout. Writes use immediate transactions, so several assistants can write at once without id clashes. Migrations are embedded in the binary.
 - **Audit log.** It records the operation, owner, client, result (`ok`, `denied`, `invalid`, `unauthenticated`), time and record id. It never records content or credentials.
 - **Files on Unix.** The data directory must be `0700`, and the database, WAL and SHM files must be `0600`, all owned by you. The process creates files with umask `077`.
-- **Files on Windows.** The data directory is created owned by your account, with a protected ACL that grants only your account and SYSTEM, and files inside inherit it. Files must be owned by you, or by the Administrators group when you are a member of it, because Windows assigns that group as owner of files an elevated administrator creates.
+- **Files on Windows.** The data directory is created owned by your account, with a protected ACL that grants only your account and SYSTEM, and files inside inherit it. An existing directory must be owned by you, grant no one else, and give new files your access through inheritance. This is checked before anything is created in it, so SQLite's WAL and SHM files can't end up with a default ACL. Files must be owned by you, or by the Administrators group when you are a member of it (Windows makes that group the owner of files an elevated administrator creates), and must grant you access and no one else. Only a confirmed "not found" counts as a missing file. Any other error, such as access denied, stops the program.
 - **Unsafe paths are rejected, never fixed.** That covers wrong permissions, another owner, symlinks and Windows reparse points. The error explains how to fix it.
 
 **Trust boundary.** These controls separate assistants from each other. They don't protect you from programs running as your own OS user, which can read the client config files, read the database directly or run `perconbase client` commands.
@@ -98,7 +98,7 @@ The automated tests live in `tests/m2a.rs`. Each MCP test runs the real binary a
 | Persistence across restarts | `memories_persist_across_restarts` |
 | Denied writes leave data intact (and create-only clients can't read) | `denied_write_leaves_data_intact` |
 | Profile filtering | `profile_shows_only_explicitly_visible_memories` |
-| Malformed input rejected, state unchanged | `malformed_input_is_rejected_without_changes` (11 cases, plus the 500-character boundary and exact text preservation) |
+| Malformed input rejected, state unchanged | `malformed_input_is_rejected_without_changes` (11 cases, plus the 500-character boundary and exact text preservation). `get_profile_rejects_any_arguments` (6 cases, including `owner` and `permissions`, return `-32602` with no profile data; omitted arguments and `{}` work) |
 | Live revocation | `revocation_applies_to_a_running_server` |
 | Concurrent writes | `concurrent_writers_get_unique_ordered_ids` (3 processes × 20 writes → ids 1–60, no gaps) |
 | Missing credentials | `serve_fails_closed_on_missing_or_bad_credentials` (missing, empty, malformed, unknown, revoked) |
@@ -107,7 +107,8 @@ The automated tests live in `tests/m2a.rs`. Each MCP test runs the real binary a
 | Credentials shown once, only digests stored, schema version | `cli_shows_credentials_only_once_and_validates_input` |
 | Tool discovery and schema | `discovery_lists_the_two_tools` |
 | Unix file protection | `unix_files::data_dir_and_database_files_are_owner_only`, `unix_files::unsafe_paths_are_rejected_not_fixed` |
-| Windows file protection | `windows_files::*`. These run only on Windows: in CI on `windows-latest`, and on Aditya's PC. |
+| Missing sidecars | `missing_sidecars_are_allowed` |
+| Windows file protection | `windows_files::*`: a protected directory is created and verified; an inherited-permission directory is rejected; a directory without file inheritance is rejected before any file is created; an inaccessible sidecar is rejected. The unit test `fsguard::windows_tests` checks that only not-found errors count as missing. These run only on Windows: in CI on `windows-latest`, and on Aditya's PC. |
 
 The checks the plan specifies, run from this directory:
 

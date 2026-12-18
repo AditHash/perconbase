@@ -33,6 +33,11 @@ pub struct CreateMemoryArgs {
     pub profile_visible: Option<bool>,
 }
 
+/// get_profile takes no arguments; this empty type gives it a schema that says so.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoArgs {}
+
 /// M1 content rules: at most 500 scalar values before trimming, not whitespace-only.
 pub fn validate_content(content: &str) -> Result<(), &'static str> {
     if content.chars().count() > MAX_CONTENT_CHARS {
@@ -169,15 +174,36 @@ impl MemoryServer {
         .await
     }
 
+    // rmcp ignores arguments a tool does not declare, so take them raw and require none.
+    // Omitted arguments arrive as an empty object.
     #[tool(
-        description = "Return this owner's profile-visible memories with id, content and author, in insertion order. Needs read permission."
+        description = "Return this owner's profile-visible memories with id, content and author, in insertion order. Takes no arguments. Needs read permission.",
+        input_schema = schema_for_type::<NoArgs>()
     )]
-    async fn get_profile(&self) -> Result<CallToolResult, ErrorData> {
-        self.with_store(|store, token| {
+    async fn get_profile(
+        &self,
+        Parameters(raw): Parameters<JsonObject>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.with_store(move |store, token| {
             let caller = match authorize(store, token, "get_profile", "read")? {
                 Access::Granted(c) => c,
                 Access::Denied(res) => return Ok(res),
             };
+            if !raw.is_empty() {
+                store
+                    .audit(
+                        "get_profile",
+                        Some(caller.owner_id),
+                        Some(caller.client_id),
+                        "invalid",
+                        None,
+                    )
+                    .map_err(storage_error)?;
+                return Err(ErrorData::invalid_params(
+                    "get_profile takes no arguments",
+                    None,
+                ));
+            }
             let records = store.profile(caller.owner_id).map_err(storage_error)?;
             store
                 .audit(

@@ -242,6 +242,9 @@ mod imp {
     const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
     const ACCESS_DENIED_ACE_TYPE: u8 = 1;
     const ACCESS_ALLOWED_ACE_SID_OFFSET: usize = 8; // ACE_HEADER (4) + Mask (4)
+    // ACE_HEADER.AceFlags bits.
+    const OBJECT_INHERIT_ACE: u8 = 0x1;
+    const INHERIT_ONLY_ACE: u8 = 0x8;
 
     fn wide(path: &Path) -> Vec<u16> {
         path.as_os_str().encode_wide().chain(Some(0)).collect()
@@ -329,11 +332,30 @@ mod imp {
         }
     }
 
-    fn attributes(path: &Path) -> Option<u32> {
+    // Win32 errors that mean the path does not exist. Every other failure is an error.
+    const ERROR_FILE_NOT_FOUND: i32 = 2;
+    const ERROR_PATH_NOT_FOUND: i32 = 3;
+
+    pub(super) fn is_missing(code: Option<i32>) -> bool {
+        matches!(code, Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND))
+    }
+
+    /// File attributes, or `None` only when the path is confirmed missing. Any other failure,
+    /// such as access denied, is returned as an error: treating it as missing would fail open.
+    fn attributes(path: &Path) -> std::io::Result<Option<u32>> {
         let w = wide(path);
         // SAFETY: valid NUL-terminated path.
         let attrs = unsafe { GetFileAttributesW(w.as_ptr()) };
-        (attrs != INVALID_FILE_ATTRIBUTES).then_some(attrs)
+        if attrs != INVALID_FILE_ATTRIBUTES {
+            return Ok(Some(attrs));
+        }
+        // Capture the error before any other call can overwrite it.
+        let err = std::io::Error::last_os_error();
+        if is_missing(err.raw_os_error()) {
+            Ok(None)
+        } else {
+            Err(err)
+        }
     }
 
     fn check(path: &Path, want_dir: bool) -> Result<(), UnsafePath> {
@@ -344,7 +366,11 @@ mod imp {
                 "remove it, or restrict it to your account and SYSTEM with inheritance disabled",
             )
         };
-        let attrs = attributes(path).ok_or_else(|| fail("it cannot be read".into()))?;
+        let attrs = match attributes(path) {
+            Ok(Some(a)) => a,
+            Ok(None) => return Err(fail("it does not exist".into())),
+            Err(e) => return Err(fail(format!("its attributes cannot be read ({e})"))),
+        };
         if attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err(fail(
                 "it is a reparse point (symbolic link or junction)".into(),
@@ -388,13 +414,16 @@ mod imp {
         let result = (|| {
             // SAFETY: owner, dacl and sd come from GetNamedSecurityInfoW and stay valid until LocalFree(sd).
             unsafe {
-                // Owner must be this user. Windows makes the Administrators group the default
-                // owner of objects created by elevated administrators (for example SQLite's WAL
-                // and SHM files); accept that only when this user is a member of that group.
-                let owner_ok = !owner.is_null()
-                    && (EqualSid(owner, user.psid()) != 0
-                        || (EqualSid(owner, admins.0) != 0 && admins.current_user_is_member()));
-                if !owner_ok {
+                // The directory must be owned by this user. Files may also be owned by the
+                // Administrators group, which Windows makes the default owner of objects that
+                // elevated administrators create (for example SQLite's WAL and SHM files), but
+                // only when this user is a member; their DACL is still checked below.
+                let owner_is_user = !owner.is_null() && EqualSid(owner, user.psid()) != 0;
+                let owner_is_admins_member = !want_dir
+                    && !owner.is_null()
+                    && EqualSid(owner, admins.0) != 0
+                    && admins.current_user_is_member();
+                if !(owner_is_user || owner_is_admins_member) {
                     return Err("it is not owned by your account".to_string());
                 }
                 if dacl.is_null() {
@@ -423,6 +452,11 @@ mod imp {
                 {
                     return Err("its access control list cannot be read".into());
                 }
+                // Only this user and SYSTEM may be granted access. This user needs an entry that
+                // applies to the object itself, and in a directory also one that new files
+                // inherit, so files SQLite creates later get the same private ACL.
+                let mut user_has_access = false;
+                let mut files_inherit_user_access = false;
                 for i in 0..info.AceCount {
                     let mut ace: *mut c_void = null_mut();
                     if GetAce(dacl, i, &mut ace) == 0 {
@@ -433,7 +467,14 @@ mod imp {
                         ACCESS_DENIED_ACE_TYPE => {}
                         ACCESS_ALLOWED_ACE_TYPE => {
                             let sid = (ace as *mut u8).add(ACCESS_ALLOWED_ACE_SID_OFFSET) as PSID;
-                            if EqualSid(sid, user.psid()) == 0 && EqualSid(sid, system.0) == 0 {
+                            if EqualSid(sid, user.psid()) != 0 {
+                                if header.AceFlags & INHERIT_ONLY_ACE == 0 {
+                                    user_has_access = true;
+                                }
+                                if header.AceFlags & OBJECT_INHERIT_ACE != 0 {
+                                    files_inherit_user_access = true;
+                                }
+                            } else if EqualSid(sid, system.0) == 0 {
                                 return Err("another account or group has access to it".into());
                             }
                         }
@@ -443,6 +484,14 @@ mod imp {
                             );
                         }
                     }
+                }
+                if !user_has_access {
+                    return Err("your account has no access to it".into());
+                }
+                if want_dir && !files_inherit_user_access {
+                    return Err(
+                        "files created in it would not inherit its private permissions".into(),
+                    );
                 }
                 Ok(())
             }
@@ -457,8 +506,16 @@ mod imp {
     }
 
     pub fn ensure_private_dir(dir: &Path) -> Result<(), UnsafePath> {
-        if attributes(dir).is_some() {
-            return check(dir, true);
+        match attributes(dir) {
+            Ok(Some(_)) => return check(dir, true),
+            Ok(None) => {}
+            Err(e) => {
+                return Err(unsafe_path(
+                    dir,
+                    format!("its attributes cannot be read ({e})"),
+                    "check that your account can access it",
+                ));
+            }
         }
         if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent).map_err(|e| {
@@ -510,10 +567,15 @@ mod imp {
     }
 
     pub fn verify_private_file_if_present(path: &Path) -> Result<(), UnsafePath> {
-        if attributes(path).is_none() {
-            return Ok(());
+        match attributes(path) {
+            Ok(None) => Ok(()),
+            Ok(Some(_)) => check(path, false),
+            Err(e) => Err(unsafe_path(
+                path,
+                format!("its attributes cannot be read ({e})"),
+                "check that your account can access it, or remove it",
+            )),
         }
-        check(path, false)
     }
 
     pub fn create_private_file_if_missing(path: &Path) -> Result<(), UnsafePath> {
@@ -531,5 +593,19 @@ mod imp {
                 "check the directory",
             )),
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::imp::is_missing;
+
+    #[test]
+    fn only_not_found_errors_count_as_missing() {
+        assert!(is_missing(Some(2))); // ERROR_FILE_NOT_FOUND
+        assert!(is_missing(Some(3))); // ERROR_PATH_NOT_FOUND
+        assert!(!is_missing(Some(5))); // ERROR_ACCESS_DENIED
+        assert!(!is_missing(Some(32))); // ERROR_SHARING_VIOLATION
+        assert!(!is_missing(None));
     }
 }

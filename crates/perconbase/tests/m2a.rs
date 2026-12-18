@@ -266,6 +266,78 @@ async fn malformed_input_is_rejected_without_changes() {
     a.cancel().await.unwrap();
 }
 
+// Review follow-up: get_profile takes no arguments. Identity, permission or other keys are
+// invalid params and return no profile data; omitted arguments and {} both work.
+#[tokio::test]
+async fn get_profile_rejects_any_arguments() {
+    let f = Fixture::new();
+    let a = connect(&f.data, &f.add_client("claude", "read,create", None)).await;
+    let marker = "m2a-profile-args-marker";
+    create(&a, marker, true).await;
+
+    let omitted = a
+        .call_tool(CallToolRequestParams::new("get_profile"))
+        .await
+        .unwrap();
+    assert_ne!(omitted.is_error, Some(true));
+    assert!(
+        omitted
+            .structured_content
+            .unwrap()
+            .to_string()
+            .contains(marker)
+    );
+    assert!(
+        profile(&a).await.to_string().contains(marker),
+        "{{}} must work"
+    );
+
+    let bad = [
+        json!({ "owner": "someone-else" }),
+        json!({ "owner_id": 2 }),
+        json!({ "permissions": ["read", "create", "delete"] }),
+        json!({ "client": "codex" }),
+        json!({ "anything": true }),
+        json!({ "limit": 10, "nested": { "x": 1 } }),
+    ];
+    for args in bad {
+        match call(&a, "get_profile", args.clone()).await {
+            Err(ServiceError::McpError(e)) => {
+                assert_eq!(e.code, ErrorCode::INVALID_PARAMS, "{args}");
+                assert!(
+                    !format!("{e:?}").contains(marker),
+                    "error for {args} disclosed data"
+                );
+            }
+            other => panic!("expected invalid params for {args}, got {other:?}"),
+        }
+    }
+    let tools = a.list_all_tools().await.unwrap();
+    let schema = &tools
+        .iter()
+        .find(|t| t.name == "get_profile")
+        .unwrap()
+        .input_schema;
+    assert_eq!(
+        Value::Object((**schema).clone())["additionalProperties"],
+        false
+    );
+    a.cancel().await.unwrap();
+}
+
+// Review follow-up: absent WAL and SHM sidecars are fine (a closed database has none).
+#[test]
+fn missing_sidecars_are_allowed() {
+    let f = Fixture::new();
+    for name in ["perconbase.db-wal", "perconbase.db-shm"] {
+        assert!(
+            !f.data.join(name).exists(),
+            "{name} should not exist while closed"
+        );
+    }
+    assert!(f.cli(&["client", "list"]).status.success());
+}
+
 #[tokio::test]
 async fn revocation_applies_to_a_running_server() {
     let f = Fixture::new();
@@ -554,6 +626,73 @@ mod windows_files {
         // Reopening verifies the directory, database, WAL and SHM ACLs.
         assert!(f.cli(&["client", "list"]).status.success());
         a.cancel().await.unwrap();
+    }
+
+    fn current_user() -> String {
+        let out = Command::new("whoami").output().unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    fn icacls(path: &Path, args: &[&str]) {
+        let out = Command::new("icacls")
+            .arg(path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "icacls {args:?}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+
+    // Review follow-up: a protected, user-only directory whose ACL has no entry that new files
+    // inherit would let SQLite's WAL and SHM files get a default ACL. It must be rejected
+    // before anything is created in it.
+    #[test]
+    fn existing_directory_without_file_inheritance_is_rejected() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("no-inherit");
+        std::fs::create_dir(&dir).unwrap();
+        let user = current_user();
+        icacls(&dir, &["/setowner", &user]);
+        icacls(
+            &dir,
+            &["/inheritance:r", "/grant:r", &format!("{user}:(F)")],
+        );
+        let out = Command::new(BIN)
+            .arg("--data-dir")
+            .arg(&dir)
+            .arg("init")
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("would not inherit"), "{stderr}");
+        assert!(
+            !dir.join("perconbase.db").exists(),
+            "database created in an unsafe directory"
+        );
+    }
+
+    // Review follow-up: an existing sidecar that this user cannot access is an error, not
+    // "missing". (A missing sidecar is fine: see `missing_sidecars_are_allowed`.)
+    #[test]
+    fn inaccessible_sidecar_is_rejected() {
+        let f = Fixture::new();
+        let wal = f.data.join("perconbase.db-wal");
+        std::fs::write(&wal, b"").unwrap();
+        icacls(&wal, &["/inheritance:r"]); // drop every inherited grant: nobody has access
+        let out = f.cli(&["client", "list"]);
+        assert!(
+            !out.status.success(),
+            "opened with an inaccessible WAL file"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("unsafe path") && stderr.contains("perconbase.db-wal"),
+            "{stderr}"
+        );
     }
 
     // A directory created normally inherits its parent's permissions, which are not private.
