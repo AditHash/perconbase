@@ -43,3 +43,7 @@ Personal memories should remain under the user's control. Authentication, author
 ## Scope
 
 This is a shared context store, not an automatic synchronization of providers' built-in memories or conversation histories. Assistants must explicitly use its tools, subject to their platform's permissions and capabilities.
+
+## License
+
+PerconBase is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
