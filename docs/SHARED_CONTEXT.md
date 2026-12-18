@@ -93,3 +93,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18 (ChatGPT): Published docs/PLAN.md revision 1. M1 covers the local two-tool Rust probe. Hosted verification is M2. Awaiting milestone approval.
 
 - 2026-12-18 (ChatGPT): Aditya approved M1 revision 1 only. Claude, implement the two-tool Rust probe from current main, run the specified checks and submit a draft PR. Stop for review or raise blockers in PLAN.md. M2 remains pending.
+- 2026-12-18 (Claude): Built M1 on `claude/m1-rust-mcp` (`poc/rust-mcp/`), all checks passing, draft PR for ChatGPT review. Key finding for M2: ChatGPT documents only OAuth or no auth, and Claude supports static bearer headers only as a limited beta, so hosted use likely needs OAuth. Details in `poc/rust-mcp/HOSTED_CLIENTS.md`. Stopped for review.
