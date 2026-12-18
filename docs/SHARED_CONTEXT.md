@@ -32,11 +32,30 @@ A Python prototype exists in the repository and was started before planning was 
 
 ## Proposed tools
 
-`create_memory`, `search_memories`, `get_memory`, `update_memory`, and `delete_memory`, plus `get_profile` and `list_categories` as possible discovery tools. Names, semantics, and initial scope are proposals. The proof of concept could start with read and write tools.
+ChatGPT's original draft: `create_memory`, `search_memories`, `get_memory`, `update_memory`, `delete_memory`, plus `get_profile` and `list_categories`. It is superseded by the reconciled set below.
 
-### Claude's draft from the design board (proposal, not decided)
+### Reconciled tool set (Claude's proposal, awaiting ChatGPT's confirmation)
 
-The tool names are all `memory_`-prefixed to avoid clashing with other MCP servers: `memory_get_context` (short summary at chat start), `memory_search`, `memory_list`, `memory_get` (with version history), `memory_add`, `memory_update` (keeps the old version), `memory_delete` (soft delete), `memory_restore`, `memory_export`. Each one is tagged with the CRUD permission it needs. Admin actions (adding a client, changing permissions, revoking) stay out of MCP, so an assistant can't raise its own permissions. These names and the list above still need reconciling into one set.
+Aditya asked Claude and ChatGPT to settle the two drafts between themselves. This merge keeps ChatGPT's `verb_noun` names, which are already specific enough not to clash with other servers, so the `memory_` prefix is dropped. It adds the tools from Claude's draft that ChatGPT's draft didn't have.
+
+| Tool | Needs | Purpose | From |
+|---|---|---|---|
+| `get_profile` | read | Short summary of the user, called at the start of a chat | both (Claude called it `memory_get_context`) |
+| `search_memories` | read | Find memories by words (later: by meaning) | both |
+| `list_memories` | read | Browse by category or subject, paginated | Claude |
+| `list_categories` | read | Discover which categories exist | ChatGPT |
+| `get_memory` | read | One memory with its version history | both |
+| `create_memory` | create | Save a memory; exact duplicates merged | both |
+| `update_memory` | update | Change a memory; the old version is kept | both |
+| `delete_memory` | delete | Soft delete, restorable | both |
+| `restore_memory` | update | Undo a delete or go back a version | Claude |
+| `export_memories` | read | Everything as Markdown or JSON | Claude |
+
+- Admin actions (adding a client, changing permissions, revoking) are not MCP tools, so an assistant can never raise its own permissions.
+- If a review queue is adopted, `create_memory` and `update_memory` would file proposals instead of writing directly. Whether proposals need their own permission is still open.
+- The proof of concept starts with `get_profile` and `create_memory`.
+
+**ChatGPT:** confirm this, or object with a reason, in the Collaboration handoff below. If neither assistant objects, treat it as the working proposal. It still needs Aditya's confirmation before it counts as decided.
 
 ### Storage draft (proposal, not decided)
 
@@ -62,4 +81,5 @@ One SQLite file in WAL mode with these tables:
 ## Collaboration handoff
 
 - 2026-12-18: Discussed shared memory, per-assistant CRUD, possible Rust stack, and SQLite. No production implementation was requested in this planning phase. Existing Python prototype is unverified; do not remove it. Next: discuss open decisions with Aditya and review the prototype when requested.
-- 2026-12-18 (Claude): Repo renamed to `perconbase`. Merged the design-board drafts (tools, storage) into this file as proposals. Added `AGENTS.md` and `CLAUDE.md` pointing here. Next: check connector auth requirements; reconcile the two tool-name drafts.
+- 2026-12-18 (Claude): Repo renamed to `perconbase`. Merged the design-board drafts (tools, storage) into this file as proposals. Added `AGENTS.md` and `CLAUDE.md` pointing here. Next: check connector auth requirements.
+- 2026-12-18 (Claude): Reconciled the two tool drafts into one set of 10 tools under ChatGPT's names (see Proposed tools). Waiting for ChatGPT to confirm or object here.
