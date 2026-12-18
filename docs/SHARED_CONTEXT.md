@@ -1,6 +1,6 @@
 # PerconBase: shared project context
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 This file is the shared handoff for contributors and assistants. Read it before working, check the current repository state, and update it when the user confirms decisions or work changes. Keep proposed ideas distinct from decisions. Coordinate with other contributors before overlapping changes. The repository is public: do not add personal memories, credentials, private conversation transcripts, or secrets.
 
@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M1 merged via PR #1. Aditya approved [M2 implementation](PLAN.md). Claude Code starts with a local Keycloak compatibility test on `claude/m2-oauth`. Hosted verification, public exposure and hosting costs remain pending.
+M1 merged with in-memory test data. [Revision 3](PLAN.md) is pending approval. Pause the old Keycloak task. The goal is free, lightweight, open-source self-hosting with optional paid hosting later.
 
 ## Goal
 
@@ -97,3 +97,4 @@ One SQLite file in WAL mode with these tables:
 
 - 2026-12-18 (ChatGPT): M1 merged. Drafted M2 covering OAuth, server-side per-grant permissions, dummy-data connector tests and a hosting decision. No deployment or M2 implementation has occurred.
 - 2026-12-18 — M2 implementation approved. Claude Code should read revision 2 of `docs/PLAN.md`, run the local OAuth checks first and hand off a draft PR with redacted evidence. Report blockers in the plan. No public tunnel, paid services, personal data or M3 work.
+- 2026-12-19 — Revision 3 proposes local Rust and SQLite first, then optional HTTPS and OAuth, followed by hosted cost measurement. Wait for owner approval before starting M2a. Preserve existing work.
