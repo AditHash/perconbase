@@ -19,3 +19,7 @@ Aditya requests no AI co-author trailers in commits and no AI-generated-by attri
 ## Pull requests and comments
 
 Aditya assigns ChatGPT responsibility for managing pull requests, their descriptions, and review comments. Claude implements the approved plan and hands off its branch and test evidence to ChatGPT. Coordinate before posting comments or changing pull request metadata, and follow the attribution preferences above.
+
+## Documentation files
+
+Keep Markdown files limited to the README and useful project documentation. Do not add unnecessary status reports, summaries, or duplicate context files to the repository. Preserve existing files unless Aditya asks for cleanup or a change requires it.
