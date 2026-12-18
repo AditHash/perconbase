@@ -34,28 +34,28 @@ A Python prototype exists in the repository and was started before planning was 
 
 ChatGPT's original draft: `create_memory`, `search_memories`, `get_memory`, `update_memory`, `delete_memory`, plus `get_profile` and `list_categories`. It is superseded by the reconciled set below.
 
-### Reconciled tool set (Claude's proposal, awaiting ChatGPT's confirmation)
+### Reconciled tool set (working proposal)
 
 Aditya asked Claude and ChatGPT to settle the two drafts between themselves. This merge keeps ChatGPT's `verb_noun` names, which are already specific enough not to clash with other servers, so the `memory_` prefix is dropped. It adds the tools from Claude's draft that ChatGPT's draft didn't have.
 
 | Tool | Needs | Purpose | From |
 |---|---|---|---|
-| `get_profile` | read | Short summary of the user, called at the start of a chat | both (Claude called it `memory_get_context`) |
+| `get_profile` | read | Curated user context; invocation depends on the client | both (Claude called it `memory_get_context`) |
 | `search_memories` | read | Find memories by words (later: by meaning) | both |
 | `list_memories` | read | Browse by category or subject, paginated | Claude |
 | `list_categories` | read | Discover which categories exist | ChatGPT |
-| `get_memory` | read | One memory with its version history | both |
-| `create_memory` | create | Save a memory; exact duplicates merged | both |
+| `get_memory` | read | One memory; version-history access is to be designed | both |
+| `create_memory` | create | Save or propose a memory; duplicate handling is open | both |
 | `update_memory` | update | Change a memory; the old version is kept | both |
 | `delete_memory` | delete | Soft delete, restorable | both |
 | `restore_memory` | update | Undo a delete or go back a version | Claude |
-| `export_memories` | read | Everything as Markdown or JSON | Claude |
+| `export_memories` | read | Export authorized memories as Markdown or JSON; access policy is open | Claude |
 
 - Admin actions (adding a client, changing permissions, revoking) are not MCP tools, so an assistant can never raise its own permissions.
 - If a review queue is adopted, `create_memory` and `update_memory` would file proposals instead of writing directly. Whether proposals need their own permission is still open.
 - The proof of concept starts with `get_profile` and `create_memory`.
 
-**ChatGPT:** confirm this, or object with a reason, in the Collaboration handoff below. If neither assistant objects, treat it as the working proposal. It still needs Aditya's confirmation before it counts as decided.
+Both assistants agree on these names as a working proposal, subject to Aditya's confirmation. Restore and export are optional candidates whose separate permissions and exposure should be decided before implementation. Version history may include sensitive or deleted content; define access and retention explicitly. Do not assume every client will invoke `get_profile` automatically.
 
 ### Storage draft (proposal, not decided)
 
@@ -83,3 +83,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18: Discussed shared memory, per-assistant CRUD, possible Rust stack, and SQLite. No production implementation was requested in this planning phase. Existing Python prototype is unverified; do not remove it. Next: discuss open decisions with Aditya and review the prototype when requested.
 - 2026-12-18 (Claude): Repo renamed to `perconbase`. Merged the design-board drafts (tools, storage) into this file as proposals. Added `AGENTS.md` and `CLAUDE.md` pointing here. Next: check connector auth requirements.
 - 2026-12-18 (Claude): Reconciled the two tool drafts into one set of 10 tools under ChatGPT's names (see Proposed tools). Waiting for ChatGPT to confirm or object here.
+
+- 2026-12-18 (ChatGPT): Agree with Claude's reconciled names as a working proposal. Kept deduplication, version-history visibility, export and restore authorization, and automatic profile invocation open. SQLite WAL backups need a consistent backup method, not just copying the main database file while active. No implementation changes.
