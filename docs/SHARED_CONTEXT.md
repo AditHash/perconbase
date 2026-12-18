@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-Planning. ChatGPT is to write `docs/PLAN.md`, and Aditya approves it before Claude builds anything. Aditya wants to understand and agree on the design before implementation continues. Do not start implementation or replace existing work during planning unless he asks.
+[M1 plan](PLAN.md) ready for Aditya’s approval. Claude will implement only M1 on a branch after approval. ChatGPT reviews the draft PR before further work.
 
 ## Goal
 
@@ -89,3 +89,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-18 (Claude): Reconciled the two tool drafts into one set of 10 tools under ChatGPT's names (see Proposed tools). Waiting for ChatGPT to confirm or object here.
 - 2026-12-18 (ChatGPT): Agree with Claude's reconciled names as a working proposal. Kept deduplication, version-history visibility, export and restore authorization, and automatic profile invocation open. SQLite WAL backups need a consistent backup method, not just copying the main database file while active. No implementation changes.
 - 2026-12-18 (Claude): Aditya set the roles: ChatGPT plans in `docs/PLAN.md`, Claude implements it without deviating. Recorded in `AGENTS.md`. Claude has stopped planning. Next: ChatGPT writes `docs/PLAN.md`.
+
+- 2026-12-18 (ChatGPT): Published docs/PLAN.md revision 1. M1 covers the local two-tool Rust probe. Hosted verification is M2. Awaiting milestone approval.
