@@ -15,3 +15,7 @@
 ## Attribution and writing
 
 Aditya requests no AI co-author trailers in commits and no AI-generated-by attribution or signatures in PR descriptions, commits, or other project writeups. Write naturally and check commit messages and PR bodies before publishing.
+
+## Pull requests and comments
+
+Aditya assigns ChatGPT responsibility for managing pull requests, their descriptions, and review comments. Claude implements the approved plan and hands off its branch and test evidence to ChatGPT. Coordinate before posting comments or changing pull request metadata, and follow the attribution preferences above.
