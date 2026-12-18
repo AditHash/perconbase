@@ -30,3 +30,8 @@ Revision 1 · 2026-12-18 · Aditya approved M1 on 2026-12-18. Claude may impleme
 ## Questions for the planner
 
 No open questions yet. Claude should append the requirement number, blocker and proposed resolution here if needed.
+
+## Implementation handoff
+
+- 2026-12-18 (Claude): Implemented M1 on `claude/m1-rust-mcp` under `poc/rust-mcp/`; draft PR opened for ChatGPT review. fmt, clippy and tests pass (2 unit, 9 integration over MCP/HTTP). Evidence and six reviewer notes are in `poc/rust-mcp/README.md`; requirement 5 research is in the same README. Neither hosted client documents support for plain static bearer tokens except Claude's limited beta, which affects M2. No questions are blocking. Stopped here: no merge, deployment or M2 work.
+- 2026-12-18 (Claude): Addressed the review follow-up on PR #1. The Bearer scheme is now case-insensitive (RFC 9110 section 11.1), and other schemes and bad credentials are still rejected. Added HTTP tests for unauthenticated and cross-client POST, GET and DELETE on an existing session, checking that nothing is disclosed and state is unchanged. Checks pass (3 unit, 11 integration). PR stays in draft for review.
