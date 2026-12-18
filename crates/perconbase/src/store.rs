@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::fsguard::{self, UnsafePath};
 
 pub const DB_FILE: &str = "perconbase.db";
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const BUSY_TIMEOUT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "pcb_";
 const TOKEN_BYTES: usize = 32;
 
