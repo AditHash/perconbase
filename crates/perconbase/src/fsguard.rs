@@ -226,10 +226,11 @@ mod imp {
         ConvertStringSidToSidW, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION,
-        EqualSid, GetAce, GetAclInformation, GetSecurityDescriptorControl, GetTokenInformation,
-        OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED,
-        SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, CheckTokenMembership,
+        DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation,
+        GetSecurityDescriptorControl, GetTokenInformation, OWNER_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+        TOKEN_USER, TokenUser,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateDirectoryW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -299,22 +300,29 @@ mod imp {
         }
     }
 
-    /// LocalSystem (S-1-5-18), freed on drop.
-    struct SystemSid(PSID);
+    /// A well-known SID such as LocalSystem (S-1-5-18), freed on drop.
+    struct WellKnownSid(PSID);
 
-    impl SystemSid {
-        fn new() -> Result<Self, String> {
-            let s = wide_str("S-1-5-18");
+    impl WellKnownSid {
+        fn new(sid_string: &str) -> Result<Self, String> {
+            let s = wide_str(sid_string);
             let mut sid: PSID = null_mut();
             // SAFETY: valid NUL-terminated string; result freed in Drop.
             if unsafe { ConvertStringSidToSidW(s.as_ptr(), &mut sid) } == 0 {
-                return Err("cannot build the SYSTEM SID".into());
+                return Err(format!("cannot build the SID {sid_string}"));
             }
             Ok(Self(sid))
         }
+
+        /// Whether the current process token is an enabled member of this group.
+        fn current_user_is_member(&self) -> bool {
+            let mut member = 0;
+            // SAFETY: a null token handle means the calling thread's token.
+            unsafe { CheckTokenMembership(null_mut(), self.0, &mut member) != 0 && member != 0 }
+        }
     }
 
-    impl Drop for SystemSid {
+    impl Drop for WellKnownSid {
         fn drop(&mut self) {
             // SAFETY: allocated by ConvertStringSidToSidW.
             unsafe { LocalFree(self.0.cast()) };
@@ -355,7 +363,8 @@ mod imp {
         }
 
         let user = UserSid::current().map_err(fail)?;
-        let system = SystemSid::new().map_err(fail)?;
+        let system = WellKnownSid::new("S-1-5-18").map_err(fail)?;
+        let admins = WellKnownSid::new("S-1-5-32-544").map_err(fail)?;
         let w = wide(path);
         let mut owner: PSID = null_mut();
         let mut dacl: *mut ACL = null_mut();
@@ -379,7 +388,13 @@ mod imp {
         let result = (|| {
             // SAFETY: owner, dacl and sd come from GetNamedSecurityInfoW and stay valid until LocalFree(sd).
             unsafe {
-                if owner.is_null() || EqualSid(owner, user.psid()) == 0 {
+                // Owner must be this user. Windows makes the Administrators group the default
+                // owner of objects created by elevated administrators (for example SQLite's WAL
+                // and SHM files); accept that only when this user is a member of that group.
+                let owner_ok = !owner.is_null()
+                    && (EqualSid(owner, user.psid()) != 0
+                        || (EqualSid(owner, admins.0) != 0 && admins.current_user_is_member()));
+                if !owner_ok {
                     return Err("it is not owned by your account".to_string());
                 }
                 if dacl.is_null() {
@@ -459,8 +474,9 @@ mod imp {
             .map_err(fail)?
             .to_string_sid()
             .map_err(fail)?;
-        // Protected DACL: full access for the current user and SYSTEM, inherited by children.
-        let sddl = wide_str(&format!("D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY)"));
+        // Owned by the current user, with a protected DACL: full access for the current user
+        // and SYSTEM only, inherited by children.
+        let sddl = wide_str(&format!("O:{user}D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY)"));
         let mut sd: PSECURITY_DESCRIPTOR = null_mut();
         // SAFETY: valid SDDL string; sd freed with LocalFree.
         let ok = unsafe {

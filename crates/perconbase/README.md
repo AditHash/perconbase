@@ -83,7 +83,7 @@ New memories are private by default. They're stored, but they don't appear on th
 - **Storage.** SQLite runs in WAL mode with a 5-second busy timeout. Writes use immediate transactions, so several assistants can write at once without id clashes. Migrations are embedded in the binary.
 - **Audit log.** It records the operation, owner, client, result (`ok`, `denied`, `invalid`, `unauthenticated`), time and record id. It never records content or credentials.
 - **Files on Unix.** The data directory must be `0700`, and the database, WAL and SHM files must be `0600`, all owned by you. The process creates files with umask `077`.
-- **Files on Windows.** The data directory is created with a protected ACL that grants only your account and SYSTEM, and files inside inherit it.
+- **Files on Windows.** The data directory is created owned by your account, with a protected ACL that grants only your account and SYSTEM, and files inside inherit it. Files must be owned by you, or by the Administrators group when you are a member of it, because Windows assigns that group as owner of files an elevated administrator creates.
 - **Unsafe paths are rejected, never fixed.** That covers wrong permissions, another owner, symlinks and Windows reparse points. The error explains how to fix it.
 
 **Trust boundary.** These controls separate assistants from each other. They don't protect you from programs running as your own OS user, which can read the client config files, read the database directly or run `perconbase client` commands.
