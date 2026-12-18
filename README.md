@@ -4,7 +4,20 @@ A proposed self-hosted memory server that helps people share selected personal c
 
 ## Vision
 
-Keep preferences, goals, and project context in a user-controlled store that compatible assistants can search and update. The project is in the planning stage; no server is implemented yet.
+Keep preferences, goals, and project context in a user-controlled store that compatible assistants can search and update. A working v1 now exists (see Quick start); the rest below is still planned.
+
+## Quick start (v1)
+
+```bash
+pip install -r requirements.txt
+python server.py add-client claude  --perms crud   # prints the token once
+python server.py add-client chatgpt --perms cru    # cannot delete
+python server.py list-clients      # revoke with: revoke-client NAME
+python server.py                   # serves http://127.0.0.1:8000/mcp
+pip install -r requirements-dev.txt && pytest -q
+```
+
+Implemented: tools `remember` (c), `search` / `read_all` / `export_profile` (r), `update` (u), `forget` (d). Each assistant has its own bearer token, stored hashed in `clients.json` (git-ignored), with its own `crud` permission subset. Each fact records which assistant last wrote it, taken from the token rather than from the assistant's claim. Duplicate facts are merged. Auth is a static bearer header only; connectors that require OAuth are not supported yet.
 
 ## Planned capabilities
 
@@ -17,7 +30,7 @@ Keep preferences, goals, and project context in a user-controlled store that com
 
 ## Initial direction
 
-Explore a Python implementation with FastAPI and SQLite for a single-user deployment. Remote clients require a reachable HTTPS endpoint and suitable authentication. Compatibility with ChatGPT and Claude, including authentication, write actions, and when tools are invoked, needs hands-on verification.
+v1 is Python with the MCP SDK and SQLite; FastAPI may come later for a management UI. Original plan: Python with FastAPI and SQLite for a single-user deployment. Remote clients require a reachable HTTPS endpoint and suitable authentication. Compatibility with ChatGPT and Claude, including authentication, write actions, and when tools are invoked, needs hands-on verification.
 
 ## Privacy and security
 
