@@ -90,7 +90,7 @@ The integration tests in `tests/m1.rs` all go through MCP over HTTP. Most use th
 | 2. Two credentials, fail closed, per-request auth, session binding, server-side authorship, A creates and B reads | Fail closed: `credentials_fail_closed` (unit) and `binary_fails_closed` (runs the real binary with missing, empty and identical tokens, and checks that no value is echoed). Bad credentials: `invalid_credentials_fail`. Session binding: `cross_client_session_reuse_fails`, which shows 403 for B and 202 for the owner. Permissions: `b_cannot_write`. Authorship: `a_writes_and_b_reads_in_separate_session`, where the stored author is `"A"`, and the malformed-write case where `"author":"B"` is rejected. |
 | 3. Exactly two tools, argument rules, result shape | `discovery_lists_exactly_two_tools` (names, plus a schema with `required: ["content"]` and `additionalProperties: false`). `boundary_and_text_preserved` (500 × `é` accepted; padded text preserved). `malformed_writes_leave_state_unchanged` (nine invalid inputs, each `-32602`, profile unchanged). |
 | 4. Tests over MCP/HTTP | All nine integration tests above, plus the smoke transcript below. |
-| 5. Hosted client needs | [`HOSTED_CLIENTS.md`](HOSTED_CLIENTS.md). This is documentation only and was not demonstrated. |
+| 5. Hosted client needs | [Hosted clients](#hosted-clients-authentication-and-https-requirement-5), below. This is documentation only and was not demonstrated. |
 
 ### Smoke run against the real binary on port 8001
 
@@ -123,6 +123,60 @@ status 403
 ```
 
 The server's output for the whole run was the single line `listening on http://127.0.0.1:8001/mcp`. It contained no tokens and no record content. After a restart, `get_profile` returned `{"records":[]}`. Starting with identical tokens printed `refusing to start: PERCON_TEST_TOKEN_A and PERCON_TEST_TOKEN_B must differ` and exited with code 1.
+
+## Hosted clients: authentication and HTTPS (requirement 5)
+
+Research for M2. Nothing in this file was tested against a real hosted client. M1 ran only on loopback, and **local tests alone cannot establish hosted compatibility**.
+
+Sources were read on 2026-12-18. The summaries below are paraphrased, and each one is labelled:
+- **Documented:** an official source says so.
+- **Demonstrated:** we ran it.
+- **Assumption:** our inference, not yet checked.
+
+### Claude (claude.ai, Desktop, mobile, Claude Code, Cowork)
+
+Source: [Claude docs, Authentication for connectors](https://www.claude.com/docs/connectors/building/authentication), [Claude Help Center, custom connectors](https://support.claude.com/en/articles/11175166-about-claude-s-remote-mcp-integrations), [Claude docs, adding an unlisted connector](https://claude.com/docs/connectors/custom/add-unlisted).
+
+| Topic | Finding | Status |
+|---|---|---|
+| Auth types | OAuth 2.0 with Dynamic Client Registration (DCR), OAuth 2.0 with a Client ID Metadata Document (CIMD), OAuth with a user-supplied or Anthropic-held client, or no authentication. | Documented |
+| Static bearer token | Supported as "static headers": an organization Owner enters a fixed key or token once, and Claude sends it in a request header such as `authorization` on every call. It is a **beta limited to some organizations**. The credential belongs to the organization, so it cannot identify individual users. | Documented |
+| Where calls come from | Anthropic's cloud, not the user's machine, even for Desktop and Cowork. Outbound traffic comes from `160.79.104.0/21`. | Documented |
+| HTTPS and port | The connector URL is an HTTPS address. A URL with a non-default port (for example `:8443`) is not accepted. | Documented |
+| OAuth redirect | Hosted apps use the fixed redirect `https://claude.ai/api/mcp/auth_callback`. Claude Code uses a loopback redirect on an ephemeral port. | Documented |
+| Timeouts | Discovery, registration and token endpoints get 10 seconds; refresh gets 30 seconds. | Documented |
+| Transport | Streamable HTTP (SSE also supported, possibly deprecated later). | Documented |
+
+**Implications for M2 (assumptions):**
+- The M1 server on `127.0.0.1:8001` cannot be reached by Claude. It needs a public HTTPS endpoint on port 443, for example through a reverse proxy or tunnel.
+- The M1 static-token scheme works with Claude only if Aditya's account has the static-headers beta. Otherwise the choice is OAuth or no auth.
+
+### ChatGPT (developer mode)
+
+Source: [OpenAI, ChatGPT developer mode guide](https://developers.openai.com/api/docs/guides/developer-mode), [OpenAI Help Center, developer mode and MCP apps](https://help.openai.com/en/articles/12584461).
+
+| Topic | Finding | Status |
+|---|---|---|
+| Auth types | OAuth, no authentication, or mixed. In mixed mode, `initialize` and tool listing are unauthenticated, and each tool requires OAuth or no auth according to the security schemes in its metadata. For OAuth, ChatGPT can use static OAuth client credentials, CIMD or DCR. | Documented |
+| Static bearer token | Not mentioned in the guide. | Documented absence |
+| Transport | SSE and streaming HTTP. | Documented |
+| URL | The guide names no HTTPS or port rule. It offers a "Secure MCP Tunnel" option as an alternative to a server URL. | Documented |
+| Write confirmation | Write actions ask for confirmation by default. Only tools marked with the `readOnlyHint` annotation count as read-only. | Documented |
+| Plans | The sources disagree or are silent. The help article describes full developer mode for Business, Enterprise and Edu workspaces, where an admin must enable it. Third-party pages mention Plus and Pro with limits. | Unverified, check in M2 |
+
+**Implications for M2 (assumptions):**
+- ChatGPT probably cannot use the M1 static bearer tokens. If that holds, M2 needs OAuth, or a no-auth mode limited to dummy data behind another control. That decision belongs to the planner.
+- `get_profile` has no `readOnlyHint` in M1, because the plan did not ask for annotations. ChatGPT would therefore treat it as a write and ask for confirmation each time.
+
+### What M1 demonstrated
+
+**Demonstrated (loopback only):** the server speaks Streamable HTTP at `/mcp` and enforces the two-token permission model. The tests and `scripts/smoke.sh` show this with the rmcp client and with curl.
+
+**Not demonstrated:**
+- Any connection from Claude or ChatGPT
+- OAuth
+- HTTPS
+- Behaviour under the `2026-07-28` protocol revision, which removes sessions
 
 ## Notes for the reviewer
 
