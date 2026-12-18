@@ -30,7 +30,9 @@ Implemented: tools `remember` (c), `search` / `read_all` / `export_profile` (r),
 
 ## Initial direction
 
-v1 is Python with the MCP SDK and SQLite; FastAPI may come later for a management UI. Original plan: Python with FastAPI and SQLite for a single-user deployment. Remote clients require a reachable HTTPS endpoint and suitable authentication. Compatibility with ChatGPT and Claude, including authentication, write actions, and when tools are invoked, needs hands-on verification.
+The existing v1 uses Python and SQLite. We are exploring Rust for the next iteration, both as a learning opportunity and as a self-hosted backend. Candidate components are the official `rmcp` SDK, Tokio, Axum, SQLite, SQLx, and Serde; these choices remain subject to evaluation.
+
+First, build a small Rust proof of concept with one read tool and one write tool using dummy data. Test remote connectivity, authentication, permissions, and actual tool invocation with both ChatGPT and Claude before deciding how to migrate the existing Python implementation. Remote clients require a reachable HTTPS endpoint and suitable authentication; do not expose real personal data during the experiment.
 
 ## Privacy and security
 
