@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 3 · 2026-12-19 · Draft for Aditya’s review. M1 merged. The previous Keycloak assignment is paused. Preserve any work in progress. Wait for approval of revision 3 before implementation.
+Revision 3.1 · 2026-12-19 · Draft for Aditya’s review. M1 merged. The previous Keycloak assignment is paused. Preserve any work in progress. Wait for approval of revision 3.1 before starting M2a.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -22,9 +22,16 @@ M1 demonstrated two tools using test clients and volatile data. M2 introduces pe
 
 ### Access and ownership
 
-- Run one stdio process per client against the same local database. Configure each client with its own random credential via environment. Provide local CLI commands to initialize the owner, issue a client credential once, list grants and revoke access. Store only SHA-256 digests of 32 random bytes generated with the OS RNG. Use sha2 and getrandom. Protect files with owner-only permissions. Keep credentials and contents out of logs and Git.
+- Run one stdio process per client against the same local database. Configure each client with its own random credential via environment. Provide local CLI commands to initialize the owner, issue a client credential once, list grants and revoke access. Store only SHA-256 digests of 32 random bytes generated with the OS RNG. Use sha2 and getrandom. Follow the platform file protections below. Keep credentials and contents out of logs and Git.
 - Resolve each request to an owner, client and allowed actions from trusted credentials. Recheck revocation on each call. Deny by default. Reject unknown fields, including supplied identity or permissions. Never allow MCP tools to change grants. Local processes with direct access to the owner's files can bypass these controls. Document that trust boundary.
 - Scope every query, index result, history entry, export and mutation to the authenticated owner. Use owner-scoped foreign keys. A future OAuth adapter must produce the same identity and permissions. Hosted isolation needs separate verification.
+
+### M2a implementation decisions
+
+- **Windows.** Default to `%LOCALAPPDATA%\PerconBase`. Require a private directory with an explicit protected access control list for the current user SID and SYSTEM only. Create it securely before writing any data. Verify ownership and permissions on existing paths and SQLite files, including WAL and SHM. Reject unsafe paths, reparse points and unverifiable permissions with remediation guidance. Never rewrite existing permissions silently. Inherited permissions from the verified private directory are sufficient for new files. Use a standard Windows account to verify access and confirm a different ordinary account cannot read the files.
+- **Unix.** Use the user’s local data directory with a dedicated private subdirectory. Require owner access only (0700 directories, 0600 files), restrictive creation permissions and ownership checks. Reject symlinks in the application directory and unsafe existing files. Apply the same rules to custom data directories on both platforms.
+- **Dependencies.** Alongside the M2 stack and credential crates above, allow serde_json for protocol values, clap for CLI parsing, dirs for local data paths, target-specific windows-sys for Windows security APIs and libc for Unix file creation protections if needed. Allow tempfile for tests. Use std::time Unix seconds in UTC and record versions for ordering changes. Commit Cargo.lock. Raise additional direct dependency needs in Questions for the planner.
+- **Keys.** Generate a separate key for each registration. Show it once via the owner CLI. Pass it to the stdio server as `PERCON_CLIENT_TOKEN` in that client’s process environment. Prefer a client’s secret storage when supported. If a client needs a literal value in its configuration, document its location and restrict access to that user. Use placeholders in examples. Never use global environment variables, command arguments, repository files or shared configuration for secrets. Rotate by issuing a replacement and revoking the old grant. A process running as the same OS user may still read local secrets or invoke the owner CLI.
 
 ### Delivery sequence
 
@@ -34,7 +41,7 @@ M1 demonstrated two tools using test clients and volatile data. M2 introduces pe
 
 ### Evidence for review
 
-Use synthetic fixtures. Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings and cargo test --locked. Report the commit, commands and results in each draft PR. Demonstrate two independent stdio clients sharing one database, persistence across restarts, denied writes leaving data intact, profile filtering, malformed input rejection, live revocation, concurrent writes, missing credentials and isolation between two fixture owners. Extend coverage as tools land to include search, history, stale versions, restore, export and recovery. Document real setup and observed results separately for Claude Desktop, Claude Code and Codex. Mark untested clients explicitly. Use existing documentation and README. ChatGPT manages review and merges.
+Use synthetic fixtures. Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings and cargo test --locked. Report the commit, commands and results in each draft PR. Demonstrate two independent stdio clients sharing one database, persistence across restarts, denied writes leaving data intact, profile filtering, malformed input rejection, live revocation, concurrent writes, missing credentials and isolation between two fixture owners. Extend coverage as tools land to include search, history, stale versions, restore, export and recovery. Claude owns automated stdio tests and setup instructions. A draft PR may open with desktop checks pending. Aditya or an assistant with authorized access to his Windows PC owns the real-client checks. Record app versions, successful connection, an allowed write, cross-client read, denied write and persistence after restart using synthetic data. Record each app’s observed result separately. Include the Windows file-access check above. ChatGPT reviews evidence and tracks outstanding checks. Claim compatibility only for verified clients. Use existing documentation and README. ChatGPT manages review and merges.
 
 ## M3 — optional remote access
 
