@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M1 merged with in-memory test data. Aditya approved [Revision 3.1](PLAN.md) and AGPL-3.0-only. Start M2a only. The old Keycloak task is superseded. The goal is free, lightweight, open-source self-hosting with optional paid hosting later.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. Desktop checks and second-account Windows verification remain open. M2b awaits a detailed schema and approval.
 
 ## Goal
 
@@ -100,3 +100,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-19 — Revision 3 proposes local Rust and SQLite first, then optional HTTPS and OAuth, followed by hosted cost measurement. Wait for owner approval before starting M2a. Preserve existing work.
 - 2026-12-19 — Draft 3.1 resolves Windows file permissions, dependency choices, per-client key storage and test ownership. License and M2a approval remain pending. After approval, use `claude/m2-local` for M2a only and submit a draft PR with any unverified desktop checks listed.
 - 2026-12-19 — Aditya approved revision 3.1 and AGPL-3.0-only. Claude Code may start M2a from current main on `claude/m2-local`. Implement local credentials, SQLite persistence and the two planned tools. Submit a draft PR with evidence and pending desktop checks, then stop for review.
+- 2026-12-19 — PR #2 merged as `331e311` after checking the three review fixes and successful Ubuntu and Windows CI on `b410468`. Real Claude Desktop, Claude Code and Codex checks and Windows access from another account are pending. Pause before M2b.
