@@ -628,47 +628,127 @@ mod windows_files {
         a.cancel().await.unwrap();
     }
 
-    fn current_user() -> String {
-        let out = Command::new("whoami").output().unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE, LocalFree,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL,
+    };
+
+    fn wide(p: &Path) -> Vec<u16> {
+        p.as_os_str().encode_wide().chain(Some(0)).collect()
     }
 
-    fn icacls(path: &Path, args: &[&str]) {
-        let out = Command::new("icacls")
-            .arg(path)
-            .args(args)
+    /// The current user's SID string, from `whoami /user`.
+    fn user_sid() -> String {
+        let out = Command::new("whoami")
+            .args(["/user", "/fo", "csv", "/nh"])
             .output()
             .unwrap();
-        assert!(
-            out.status.success(),
-            "icacls {args:?}: {}",
-            String::from_utf8_lossy(&out.stdout)
+        let line = String::from_utf8(out.stdout).unwrap();
+        line.trim()
+            .rsplit(',')
+            .next()
+            .unwrap()
+            .trim_matches('"')
+            .to_owned()
+    }
+
+    /// `icacls` listing, for failure messages.
+    fn acl(p: &Path) -> String {
+        let out = Command::new("icacls").arg(p).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// Run `f` with security attributes built from an exact SDDL string.
+    fn with_sddl<T>(sddl: &str, f: impl FnOnce(*const SECURITY_ATTRIBUTES) -> T) -> T {
+        let w: Vec<u16> = sddl.encode_utf16().chain(Some(0)).collect();
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: valid SDDL string; sd freed below.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                w.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                null_mut(),
+            )
+        };
+        assert_ne!(ok, 0, "bad SDDL {sddl}");
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: sd,
+            bInheritHandle: 0,
+        };
+        let out = f(&sa);
+        // SAFETY: allocated above.
+        unsafe { LocalFree(sd.cast()) };
+        out
+    }
+
+    fn create_dir_with(path: &Path, sddl: &str) {
+        let w = wide(path);
+        // SAFETY: valid path and security attributes.
+        let ok = with_sddl(sddl, |sa| unsafe { CreateDirectoryW(w.as_ptr(), sa) });
+        assert_ne!(
+            ok,
+            0,
+            "CreateDirectoryW: {}",
+            std::io::Error::last_os_error()
         );
     }
 
-    // Review follow-up: a protected, user-only directory whose ACL has no entry that new files
-    // inherit would let SQLite's WAL and SHM files get a default ACL. It must be rejected
-    // before anything is created in it.
+    fn create_file_with(path: &Path, sddl: &str) {
+        let w = wide(path);
+        // SAFETY: valid path and security attributes; the handle is closed below.
+        let h = with_sddl(sddl, |sa| unsafe {
+            CreateFileW(
+                w.as_ptr(),
+                GENERIC_WRITE,
+                0,
+                sa,
+                CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL,
+                null_mut(),
+            )
+        });
+        assert_ne!(
+            h,
+            INVALID_HANDLE_VALUE,
+            "CreateFileW: {}",
+            std::io::Error::last_os_error()
+        );
+        // SAFETY: valid handle from CreateFileW.
+        unsafe { CloseHandle(h) };
+    }
+
+    // Review follow-up: a protected directory owned by this user and granting only this user,
+    // but with no entry that new files inherit, would let SQLite's WAL and SHM files get a
+    // default ACL. It must be rejected before anything is created in it.
     #[test]
     fn existing_directory_without_file_inheritance_is_rejected() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("no-inherit");
-        std::fs::create_dir(&dir).unwrap();
-        let user = current_user();
-        icacls(&dir, &["/setowner", &user]);
-        icacls(
-            &dir,
-            &["/inheritance:r", "/grant:r", &format!("{user}:(F)")],
-        );
+        let sid = user_sid();
+        create_dir_with(&dir, &format!("O:{sid}D:P(A;;FA;;;{sid})"));
         let out = Command::new(BIN)
             .arg("--data-dir")
             .arg(&dir)
             .arg("init")
             .output()
             .unwrap();
-        assert!(!out.status.success());
+        assert!(!out.status.success(), "accepted: {}", acl(&dir));
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.contains("would not inherit"), "{stderr}");
+        assert!(
+            stderr.contains("would not inherit"),
+            "{stderr}\n{}",
+            acl(&dir)
+        );
         assert!(
             !dir.join("perconbase.db").exists(),
             "database created in an unsafe directory"
@@ -681,12 +761,12 @@ mod windows_files {
     fn inaccessible_sidecar_is_rejected() {
         let f = Fixture::new();
         let wal = f.data.join("perconbase.db-wal");
-        std::fs::write(&wal, b"").unwrap();
-        icacls(&wal, &["/inheritance:r"]); // drop every inherited grant: nobody has access
+        create_file_with(&wal, "D:P"); // protected, empty DACL: nobody is granted access
         let out = f.cli(&["client", "list"]);
         assert!(
             !out.status.success(),
-            "opened with an inaccessible WAL file"
+            "opened with an inaccessible WAL file: {}",
+            acl(&wal)
         );
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
