@@ -59,8 +59,11 @@ fn denied(msg: &str) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(msg)])
 }
 
-fn storage_error<E>(_: E) -> ErrorData {
-    // Deliberately generic: details could include paths or content.
+fn storage_error<E: std::fmt::Display>(e: E) -> ErrorData {
+    // The client gets a generic message. stderr gets the error itself for diagnosis: SQLite
+    // errors here name a condition ("database is locked", a constraint), never bound values,
+    // so no memory content or credential is written.
+    eprintln!("perconbase: storage error: {e}");
     ErrorData::internal_error("storage error", None)
 }
 
