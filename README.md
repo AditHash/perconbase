@@ -1,6 +1,8 @@
-# Personal Context MCP
+# Perconbase (Personal Context MCP)
 
 A proposed self-hosted memory server that helps people share selected personal context across AI assistants using the Model Context Protocol (MCP).
+
+Shared project context for assistants lives in [`docs/SHARED_CONTEXT.md`](docs/SHARED_CONTEXT.md).
 
 ## Vision
 

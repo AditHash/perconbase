@@ -1,0 +1,2 @@
+@AGENTS.md
+@docs/SHARED_CONTEXT.md
