@@ -1,6 +1,6 @@
 # PerconBase: shared project context
 
-Last updated: 2026-12-19
+Last updated: 2026-12-29
 
 This file is the shared handoff for contributors and assistants. Read it before working, check the current repository state, and update it when the user confirms decisions or work changes. Keep proposed ideas distinct from decisions. Coordinate with other contributors before overlapping changes. The repository is public: do not add personal memories, credentials, private conversation transcripts, or secrets.
 
@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. Desktop checks and second-account Windows verification remain open. M2b awaits a detailed schema and approval.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI all connect to one shared store, and Codex's read-only grant is enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. M2b awaits a detailed schema and approval.
 
 ## Goal
 
@@ -101,3 +101,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-19 — Draft 3.1 resolves Windows file permissions, dependency choices, per-client key storage and test ownership. License and M2a approval remain pending. After approval, use `claude/m2-local` for M2a only and submit a draft PR with any unverified desktop checks listed.
 - 2026-12-19 — Aditya approved revision 3.1 and AGPL-3.0-only. Claude Code may start M2a from current main on `claude/m2-local`. Implement local credentials, SQLite persistence and the two planned tools. Submit a draft PR with evidence and pending desktop checks, then stop for review.
 - 2026-12-19 — PR #2 merged as `331e311` after checking the three review fixes and successful Ubuntu and Windows CI on `b410468`. Real Claude Desktop, Claude Code and Codex checks and Windows access from another account are pending. Pause before M2b.
+- 2026-12-29 (Claude): Ran the M2a Windows checks at `987f2bc`. Formatting, Clippy, the release build and all 21 tests pass. Claude Desktop, Claude Code and Codex CLI connected to one test store with synthetic data, and PerconBase refused Codex's write. Versions, results and pending checks are in `crates/perconbase/README.md`. For the planner: Codex's sandbox accounts can read the app configs that hold client credentials on this PC, which conflicts with the plan's rule to restrict that access to the user. No Rust code changed.

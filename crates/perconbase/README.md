@@ -30,7 +30,7 @@ The data lives in `%LOCALAPPDATA%\PerconBase` on Windows, or in your local data 
 
 Each assistant starts its own `perconbase serve` process. In the examples below, `<path to perconbase>` is the binary you built, and `<credential>` is the value `client add` printed for that assistant. Keep these config files private to your user account. Never put a credential in a repository, a project-shared config, a global environment variable or a command argument.
 
-**Claude Desktop.** Edit `claude_desktop_config.json`. On Windows it's usually `%APPDATA%\Claude\claude_desktop_config.json`, and the app's developer settings can open it.
+**Claude Desktop.** Edit `claude_desktop_config.json`. The location on Windows depends on the app version. It was `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json` for version 20.3155.2.0. Other versions may use `%APPDATA%\Claude\claude_desktop_config.json`. The app's developer settings can open the right file.
 
 ```json
 {
@@ -57,7 +57,9 @@ args = ["serve"]
 PERCON_CLIENT_TOKEN = "<credential>"
 ```
 
-Real-client status: none of these three has been verified yet. That check is pending on Aditya's Windows PC (see [Evidence](#evidence)).
+If your Codex config sets `approval_policy = "never"`, Codex blocks these tool calls itself and they never reach the server. Start it with `codex -a on-request` to be asked instead.
+
+Real-client status: all three connect to one shared store on Windows. Some checks, including persistence after an app restart, are still pending (see [Windows checks](#windows-checks-2026-12-29)).
 
 ## Tools
 
@@ -120,6 +122,25 @@ cargo test --locked
 
 `.github/workflows/perconbase.yml` runs the same three checks on Linux and Windows.
 
-**Pending, owned by Aditya** (or an assistant with authorized access to his Windows PC):
-- **Each real client:** for Claude Desktop, Claude Code and Codex separately, record the app version, a successful connection, an allowed write, a cross-client read, a denied write and persistence after a restart, using synthetic data.
-- **Windows file access:** with a standard account, check that the data directory and database are readable by that account, and that a different ordinary account can't read them.
+### Windows checks (2026-12-29)
+
+Run on Aditya's PC (Windows 11 Pro, build 26300) at commit `987f2bc`, with rustc 1.100.1. Formatting, Clippy, the release build and all 21 tests pass (3 unit, 18 integration), including the Windows-only ones.
+
+The real-client checks used a separate test store and synthetic data. The results below were matched against the audit log.
+
+| Check | Claude Desktop 20.3155.2.0 | Claude Code 2.1.358 (terminal) | Codex CLI 0.180.0 |
+|---|---|---|---|
+| Grant | read, create | read, create | read |
+| Connects | Pass | Pass | Pass |
+| Allowed write | Pass (id 4) | Pass (ids 1 to 3) | Not applicable |
+| Reads other clients' memories | Pass (ids 1 to 3) | Pending | Pass (ids 1 to 4) |
+| Denied write | Not tested (has create) | Not tested (has create) | Pass: `permission denied: this client cannot create memories`, nothing saved |
+| Persistence after an app restart | Pending | Pending | Pending |
+
+Codex's first run doesn't count: its `never` approval policy blocked both calls before they reached the server. The results above are from a second run with `-a on-request`. The Codex desktop app and IDE extension weren't tested.
+
+The test store's directory and database files grant access only to the user's account and SYSTEM. The app config files are less private: on this PC, Codex's sandbox accounts can read both the Codex and Claude Desktop configs, including the credentials in them. The store's own permissions give those accounts no access.
+
+**Still pending, owned by Aditya** (or an assistant with authorized access to his Windows PC):
+- **Real clients:** the cells marked pending above.
+- **Windows file access:** confirm that a different ordinary Windows account can't read the data directory or database.
