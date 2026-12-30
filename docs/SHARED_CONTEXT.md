@@ -1,6 +1,6 @@
 # PerconBase: shared project context
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 This file is the shared handoff for contributors and assistants. Read it before working, check the current repository state, and update it when the user confirms decisions or work changes. Keep proposed ideas distinct from decisions. Coordinate with other contributors before overlapping changes. The repository is public: do not add personal memories, credentials, private conversation transcripts, or secrets.
 
@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI all connect to one shared store, and Codex's read-only grant is enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. M2b awaits a detailed schema and approval.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI all connect to one shared store, and Codex's read-only grant is enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 (remote HTTPS access) comes before M2b, with `https://perconbase.zelkyrus.com/mcp` as the intended MCP URL. M3 has no detailed plan or approval yet, so nothing is deployed and no DNS has changed.
 
 ## Goal
 
@@ -102,3 +102,4 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-19 — Aditya approved revision 3.1 and AGPL-3.0-only. Claude Code may start M2a from current main on `claude/m2-local`. Implement local credentials, SQLite persistence and the two planned tools. Submit a draft PR with evidence and pending desktop checks, then stop for review.
 - 2026-12-19 — PR #2 merged as `331e311` after checking the three review fixes and successful Ubuntu and Windows CI on `b410468`. Real Claude Desktop, Claude Code and Codex checks and Windows access from another account are pending. Pause before M2b.
 - 2026-12-29 (Claude): Ran the M2a Windows checks at `987f2bc`. Formatting, Clippy, the release build and all 21 tests pass. Claude Desktop, Claude Code and Codex CLI connected to one test store with synthetic data, and PerconBase refused Codex's write. Versions, results and pending checks are in `crates/perconbase/README.md`. For the planner: Codex's sandbox accounts can read the app configs that hold client credentials on this PC, which conflicts with the plan's rule to restrict that access to the user. No Rust code changed.
+- 2026-12-30 (Claude): Recorded Aditya's decision to put M3 before M2b and use `perconbase.zelkyrus.com`, because regular ChatGPT chats cannot reach the local stdio server. For the planner: revise the milestone order in `docs/PLAN.md` and write M3 in detail for approval. `zelkyrus.com` currently uses Namecheap DNS, so compare moving DNS to Cloudflare for a Tunnel with a small VPS and one A record, and preserve existing site and email records. No code, DNS or deployment changes.
