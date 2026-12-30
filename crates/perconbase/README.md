@@ -1,8 +1,8 @@
-# perconbase (M2a)
+# perconbase
 
 Local shared memory for your AI assistants. One small Rust binary runs as a stdio MCP server for each assistant, and every assistant uses the same private SQLite file. Each assistant gets its own credential and its own permissions. This is M2a of [`docs/PLAN.md`](../../docs/PLAN.md) (revision 3.1): persistence and access control, with only the two M1 tools.
 
-There is no network listener, account, cloud service or model API.
+Local use has no network listener, account, cloud service or model API. A separate [remote server pilot](#remote-server-pilot-m3a) is off unless you start it.
 
 ## Build
 
@@ -61,6 +61,21 @@ If your Codex config sets `approval_policy = "never"`, Codex blocks these tool c
 
 Real-client status: all three connect to one shared store on Windows. Some checks, including persistence after an app restart, are still pending (see [Windows checks](#windows-checks-2026-12-29)).
 
+## Upgrading from M2a
+
+The first time this version opens an M2a database, it upgrades it and leaves a private copy next to it, named `perconbase.db.v1-<time>-<random>.bak`. Close your assistants before you replace the binary, because an M2a process can't use an upgraded database. To go back, close them again, delete `perconbase.db`, `perconbase.db-wal` and `perconbase.db-shm`, rename the copy to `perconbase.db`, and use the old binary. Memories saved after the upgrade are not in the copy.
+
+## Remote server pilot (M3a)
+
+`perconbase serve-http` serves the same two tools over Streamable HTTP, for assistants that can't start a local program. Sign-in is handled by [`services/auth`](../../services/auth/README.md), which also explains the settings. Any OAuth server that issues RFC 9068 access tokens signed with EdDSA can take its place, given a matching live status check (`ClientStatus` in `src/status.rs`).
+
+It is a test of the connection, not a place to keep memories. It needs its own `--data-dir`, only starts with a new database, and refuses a folder that already holds one, such as your local memories.
+
+- Every request needs a valid token, a live connection and a grant in this server's own database.
+- Requests are independent: there are no sessions, and `GET` and `DELETE` return 405.
+- Limits per process: 32 KiB bodies, 60 requests a minute per client, 120 per owner, 600 in total, 16 at once (4 per client), and 30 failed sign-ins a minute per address.
+- An owner can have 100 profile-visible memories over HTTP. The next one is refused, not dropped silently.
+
 ## Tools
 
 | Tool | Needs | Arguments | Result |
@@ -92,7 +107,9 @@ New memories are private by default. They're stored, but they don't appear on th
 
 ## Evidence
 
-The automated tests live in `tests/m2a.rs`. Each MCP test runs the real binary as a separate stdio process per client, against one database in a temporary directory, using synthetic data only.
+The remote server's tests are in `tests/http.rs` (forged tokens, permissions, two owners, disconnecting, limits), and database upgrades are tested in `src/store.rs`. The end-to-end tests with the real sign-in service are in `services/auth/test/e2e.test.ts`.
+
+The local server's tests live in `tests/m2a.rs`. Each MCP test runs the real binary as a separate stdio process per client, against one database in a temporary directory, using synthetic data only.
 
 | Plan item | Test |
 |---|---|

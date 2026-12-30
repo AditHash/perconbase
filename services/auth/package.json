@@ -1,0 +1,31 @@
+{
+  "name": "perconbase-auth",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12 <25"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "migrate": "node src/migrate.ts",
+    "admin": "node src/admin.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome ci .",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
+    "better-auth": "1.7.32",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "typescript": "7.1.2"
+  }
+}

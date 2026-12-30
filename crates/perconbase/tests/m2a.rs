@@ -520,7 +520,7 @@ fn cli_shows_credentials_only_once_and_validates_input() {
     let stored: Vec<u8> = f
         .db()
         .query_row(
-            "SELECT token_hash FROM clients WHERE name = 'claude'",
+            "SELECT s.token_hash FROM stdio_credentials s JOIN clients c ON c.id = s.client_id WHERE c.name = 'claude'",
             [],
             |r| r.get(0),
         )
@@ -530,7 +530,7 @@ fn cli_shows_credentials_only_once_and_validates_input() {
         .db()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
     f.ok(&["init"]); // re-running init is safe
 }
 

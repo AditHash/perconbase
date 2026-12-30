@@ -5,16 +5,20 @@ edition = "2024"
 license = "AGPL-3.0-only"
 
 [dependencies]
+axum = "0.8.9"
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 getrandom = "0.4.4"
-rmcp = { version = "3.16.0", features = ["server", "macros", "schemars", "transport-io"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["rustls", "json"] }
+rmcp = { version = "3.16.0", features = ["server", "macros", "schemars", "transport-io", "transport-streamable-http-server"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-std", "sync", "time"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-std", "net", "signal", "sync", "time"] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.191"
@@ -23,5 +27,5 @@ libc = "0.2.191"
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [dev-dependencies]
-rmcp = { version = "3.16.0", features = ["client", "transport-child-process"] }
+rmcp = { version = "3.16.0", features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 tempfile = "3.27.0"

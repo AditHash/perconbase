@@ -1,27 +1,34 @@
-//! stdio MCP server exposing the two M1 tools over persistent storage.
+//! MCP server exposing the two M1 tools over persistent storage, for stdio and HTTP.
 //!
-//! Each request re-authenticates the process credential against the database, so a revoked
-//! grant stops working on its next call. Permission failures are MCP tool errors; malformed
+//! Each call looks its caller up in the database again, by the process credential on stdio or
+//! by the request's verified OAuth identity over HTTP, so a revoked grant stops working on
+//! its next call. Permission failures are MCP tool errors; malformed
 //! arguments are JSON-RPC invalid-params errors, matching M1.
 
 use std::sync::{Arc, Mutex};
 
 use rmcp::{
-    ErrorData, ServerHandler,
+    ErrorData, RoleServer, ServerHandler,
     handler::server::{common::schema_for_type, wrapper::Parameters},
     model::{
         CallToolResult, ContentBlock, Implementation, JsonObject, ServerCapabilities, ServerConfig,
     },
+    service::RequestContext,
     tool, tool_handler, tool_router,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::store::{Caller, Store};
+use crate::{
+    http::Verified,
+    store::{Caller, Store},
+};
 
 /// Maximum `content` length, counted in Unicode scalar values before trimming (M1 rule).
 pub const MAX_CONTENT_CHARS: usize = 500;
+/// Most profile-visible memories an owner can have over HTTP, where get_profile is not paged.
+pub const HTTP_VISIBLE_LIMIT: i64 = 100;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -52,7 +59,27 @@ pub fn validate_content(content: &str) -> Result<(), &'static str> {
 #[derive(Clone)]
 pub struct MemoryServer {
     store: Arc<Mutex<Store>>,
-    token: Arc<str>,
+    /// The stdio credential, or None when each HTTP request carries its own identity.
+    token: Option<Arc<str>>,
+}
+
+/// How a call proves who it is from.
+enum Identity {
+    Stdio(Arc<str>),
+    Http(Verified),
+}
+
+impl Identity {
+    /// The active client behind this call, with no more than it may do right now.
+    fn caller(&self, store: &Store) -> crate::store::Result<Option<Caller>> {
+        match self {
+            Self::Stdio(token) => store.authenticate(token),
+            Self::Http(v) => Ok(store.authenticate_oauth(&v.identity)?.map(|mut c| {
+                c.actions.retain(|a| v.actions.contains(a));
+                c
+            })),
+        }
+    }
 }
 
 fn denied(msg: &str) -> CallToolResult {
@@ -76,20 +103,40 @@ impl MemoryServer {
     pub fn new(store: Store, token: String) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
-            token: token.into(),
+            token: Some(token.into()),
         }
+    }
+
+    /// A server whose requests are authenticated by the HTTP layer.
+    pub fn for_http(store: Store) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            token: None,
+        }
+    }
+
+    fn identity(&self, ctx: &RequestContext<RoleServer>) -> Result<Identity, ErrorData> {
+        if let Some(token) = &self.token {
+            return Ok(Identity::Stdio(token.clone()));
+        }
+        ctx.extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<Verified>().cloned())
+            .map(Identity::Http)
+            .ok_or_else(|| ErrorData::internal_error("unauthenticated request", None))
     }
 
     /// Run a blocking storage closure off the async runtime.
     async fn with_store<T: Send + 'static>(
         &self,
-        f: impl FnOnce(&mut Store, &str) -> Result<T, ErrorData> + Send + 'static,
+        ctx: &RequestContext<RoleServer>,
+        f: impl FnOnce(&mut Store, &Identity) -> Result<T, ErrorData> + Send + 'static,
     ) -> Result<T, ErrorData> {
         let store = self.store.clone();
-        let token = self.token.clone();
+        let identity = self.identity(ctx)?;
         tokio::task::spawn_blocking(move || {
             let mut guard = store.lock().map_err(storage_error)?;
-            f(&mut guard, &token)
+            f(&mut guard, &identity)
         })
         .await
         .map_err(storage_error)?
@@ -99,11 +146,11 @@ impl MemoryServer {
 /// Re-check the credential and the needed action. Audits denials.
 fn authorize(
     store: &Store,
-    token: &str,
+    identity: &Identity,
     operation: &str,
     action: &str,
 ) -> Result<Access, ErrorData> {
-    let Some(caller) = store.authenticate(token).map_err(storage_error)? else {
+    let Some(caller) = identity.caller(store).map_err(storage_error)? else {
         store
             .audit(operation, None, None, "unauthenticated", None)
             .map_err(storage_error)?;
@@ -134,14 +181,16 @@ impl MemoryServer {
     // JSON-RPC error as in M1. The advertised schema still comes from CreateMemoryArgs.
     #[tool(
         description = "Save a memory and return its id. Memories are private unless profile_visible is true. Needs create permission.",
-        input_schema = schema_for_type::<CreateMemoryArgs>()
+        input_schema = schema_for_type::<CreateMemoryArgs>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
     )]
     async fn create_memory(
         &self,
         Parameters(raw): Parameters<JsonObject>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.with_store(move |store, token| {
-            let caller = match authorize(store, token, "create_memory", "create")? {
+        self.with_store(&ctx, move |store, identity| {
+            let caller = match authorize(store, identity, "create_memory", "create")? {
                 Access::Granted(c) => c,
                 Access::Denied(res) => return Ok(res),
             };
@@ -165,13 +214,29 @@ impl MemoryServer {
             if let Err(msg) = validate_content(&args.content) {
                 return invalid(store, msg.to_owned());
             }
-            let id = store
+            let limit = matches!(identity, Identity::Http(_)).then_some(HTTP_VISIBLE_LIMIT);
+            let saved = store
                 .create_memory(
                     &caller,
                     &args.content,
                     args.profile_visible.unwrap_or(false),
+                    limit,
                 )
                 .map_err(storage_error)?;
+            let Some(id) = saved else {
+                store
+                    .audit(
+                        "create_memory",
+                        Some(caller.owner_id),
+                        Some(caller.client_id),
+                        "limit",
+                        None,
+                    )
+                    .map_err(storage_error)?;
+                return Ok(denied(&format!(
+                    "not saved: the profile already has {HTTP_VISIBLE_LIMIT} memories"
+                )));
+            };
             Ok(CallToolResult::structured(json!({ "id": id })))
         })
         .await
@@ -181,14 +246,16 @@ impl MemoryServer {
     // Omitted arguments arrive as an empty object.
     #[tool(
         description = "Return this owner's profile-visible memories with id, content and author, in insertion order. Takes no arguments. Needs read permission.",
-        input_schema = schema_for_type::<NoArgs>()
+        input_schema = schema_for_type::<NoArgs>(),
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_profile(
         &self,
         Parameters(raw): Parameters<JsonObject>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.with_store(move |store, token| {
-            let caller = match authorize(store, token, "get_profile", "read")? {
+        self.with_store(&ctx, move |store, identity| {
+            let caller = match authorize(store, identity, "get_profile", "read")? {
                 Access::Granted(c) => c,
                 Access::Denied(res) => return Ok(res),
             };
