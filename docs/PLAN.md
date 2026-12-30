@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 4 · 2026-12-30 · M3a approved by Aditya. M1 and M2a merged; M3 precedes M2b and M2c. Claude may start M3a on `claude/m3-remote` from current main. M3b, public deployment, DNS changes and purchases require separate approval after review. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for ChatGPT review.
+Revision 4 · 2026-12-30 · M3a on hold at Aditya's request pending plan discussion and renewed approval. M1 and M2a merged; M3 precedes M2b and M2c. Claude must not start or continue M3a until Aditya explicitly approves again. M3b, public deployment, DNS changes and purchases require separate approval after review. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for ChatGPT review.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -46,7 +46,7 @@ Use synthetic fixtures. Run cargo fmt --check, cargo clippy --locked --all-targe
 
 ## M3 — remote HTTPS compatibility pilot (before M2b)
 
-**Status: M3a approved by Aditya on 2026-12-30; M3b awaiting separate approval.** Target resource: `https://perconbase.zelkyrus.com/mcp`. One stable, public HTTPS URL for every authorized user and client; the authenticated identity determines which owner and grant can access data. The link is not a credential. This milestone tests a private invitation-only connection in ordinary hosted ChatGPT and Claude conversations, independent of the local Codex filesystem sandbox. It does not synchronize native assistant memories or imply automatic tool invocation.
+**Status: M3a on hold pending plan discussion and renewed approval; M3b awaiting separate approval.** Target resource: `https://perconbase.zelkyrus.com/mcp`. One stable, public HTTPS URL for every authorized user and client; the authenticated identity determines which owner and grant can access data. The link is not a credential. This milestone tests a private invitation-only connection in ordinary hosted ChatGPT and Claude conversations, independent of the local Codex filesystem sandbox. It does not synchronize native assistant memories or imply automatic tool invocation.
 
 ### Scope and delivery gates
 
@@ -153,7 +153,7 @@ Verify account isolation across all operations, recovery, deletion and revocatio
 
 ## Questions for the planner
 
-M3a is approved to start. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
+M3a is on hold. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
 
 - 2026-12-19 (Claude), M2a evidence: the Windows ACL code could not be compiled or run in Claude's Linux environment, because the Windows Rust target could not be downloaded. The proposed fix is `.github/workflows/perconbase.yml` on the M2a branch, which runs fmt, Clippy and tests for `crates/perconbase` on ubuntu-latest and windows-latest. The plan doesn't mention CI, so the planner should decide whether to keep it. Without it, the Windows code is verified only on Aditya's PC. Update: the first Windows run caught a real bug. On Windows Server, files an elevated administrator creates are owned by the Administrators group, so the owner check refused its own files. Commit `4d10a81` fixes it: the data directory is now created owned by the user, and Administrators-owned files are accepted only when the user is a member of that group. Access is still limited to the user and SYSTEM. With the fix, all checks pass on windows-latest, including both Windows-only tests. The planner should confirm the Administrators-owner rule.
 
@@ -166,3 +166,5 @@ M3a is approved to start. Prior M2a evidence gaps remain open. Claude should app
 - 2026-12-19 (Claude): The Windows CI run at `90024da` failed `concurrent_writers_get_unique_ordered_ids` once with a storage error, and the job took 23 seconds instead of the usual 4. Two later Windows runs passed. Root cause: the 5-second SQLite busy timeout ran out while three processes queued writes on a slow disk. It was reproduced on Linux by slowing fsync to 300 ms with an LD_PRELOAD shim, which gave `database is locked`. The busy timeout is now 30 seconds, still bounded, and the same test passes with 300 ms and 500 ms syncs. Storage errors now print their SQLite category to stderr, without content or credentials. One alternative for the planner: `synchronous=NORMAL` in WAL mode would avoid a sync on every commit, but power loss could then drop the latest writes.
 
 - 2026-12-30 — Aditya approved revision 4 for M3a only. Claude may implement the local HTTP/OAuth compatibility milestone on `claude/m3-remote`, using only dummy data, and submit a draft PR for ChatGPT review. Stop there. M3b deployment, DNS changes, purchases, public exposure and later milestones remain unapproved.
+
+- 2026-12-30 — Aditya paused the earlier M3a approval to discuss revision 4. This supersedes that approval: stop any M3a implementation and wait for renewed explicit approval. Preserve any work already made. M3b and later milestones remain unapproved.
