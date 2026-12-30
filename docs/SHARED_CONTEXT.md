@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI connected to one shared store, and Codex's read-only grant was enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 comes before M2b, using `https://perconbase.zelkyrus.com/mcp`. Revision 5 of `docs/PLAN.md` (7f641b0) replaces the paused revision 4 proposal: Rust MCP on Cloud Run, self-hosted Better Auth TypeScript library (no managed dashboard), Neon Postgres for hosted storage and SQLite for local stdio. M3a proves real ChatGPT/Claude sign-in with one allowlisted owner, dummy disposable SQLite memories and only Better Auth auth state in Neon; M3b separately implements durable hosted memories/grants/audit and tests persistence/isolation. DNS remains at Namecheap. Revision 5 is proposed, **M3a NOT yet approved**; revision 4 approval remains superseded. Claude may review the plan now but cannot begin or continue implementation before renewed explicit approval. Public M3a activation and M3b require separate approval. No implementation, provisioning, purchases, exposure or DNS changes made.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI connected to one shared store, and Codex's read-only grant was enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 comes before M2b, using `https://perconbase.zelkyrus.com/mcp`. Revision 5 of `docs/PLAN.md` (7f641b0) replaces the paused revision 4 proposal: Rust MCP on Cloud Run, self-hosted Better Auth TypeScript library (no managed dashboard), Neon Postgres for hosted storage and SQLite for local stdio. M3a proves real ChatGPT/Claude sign-in with one allowlisted owner, dummy disposable SQLite memories and only Better Auth auth state in Neon; M3b separately implements durable hosted memories/grants/audit and tests persistence/isolation. DNS remains at Namecheap. Aditya approved revision 5 **M3a for local implementation and tests only** on 2026-12-30, on `claude/m3a-remote` with synthetic data. Public M3a activation and M3b require separate approval. No implementation, provisioning, purchases, exposure or DNS changes made.
 
 ## Goal
 
@@ -72,7 +72,7 @@ One SQLite file in WAL mode with these tables:
 
 ## Open decisions
 
-- M3 direction selected: self-hosted Better Auth on Cloud Run, Neon Postgres for hosted storage and SQLite for local. Revision 5 proposes GitHub login initially, restricted CIMD, strict refresh rotation, and durable auth status checks to survive ephemeral SQLite resets. Exact pinned-library schema/capabilities, real ChatGPT private_key_jwt exchange, client eligibility, cold starts, pricing and domain mapping remain verification gates. Renewed M3a approval, separate public activation approval and M3b approval are pending.
+- M3 direction selected: self-hosted Better Auth on Cloud Run, Neon Postgres for hosted storage and SQLite for local. Revision 5 proposes GitHub login initially, restricted CIMD, strict refresh rotation, and durable auth status checks to survive ephemeral SQLite resets. Exact pinned-library schema/capabilities, real ChatGPT private_key_jwt exchange, client eligibility, cold starts, pricing and domain mapping remain verification gates. Separate public activation approval and M3b approval are pending.
 - Default approval behavior and whether proposals require separate permissions.
 - Per-assistant and per-category access controls and revocation.
 - Memory schema, search approach, deduplication, and conflict/version handling.
@@ -80,7 +80,7 @@ One SQLite file in WAL mode with these tables:
 - How to handle the existing Python prototype and whether or how to migrate.
 - Dashboard scope, hosting, and actual client compatibility.
 - Reproduce Claude's reported Better Auth 1.7.32 compatibility proof with pinned packages and disposable Postgres, verify security controls and revocation across scale-to-zero, then test real ChatGPT first and Claude after separate activation approval.
-- Personal tool only, or a product others self-host.
+- Decided 2026-12-30: one codebase supports local, self-hosted server and managed use. When to package the self-hosted server and open the managed service remains open.
 
 ## Collaboration handoff
 
@@ -111,3 +111,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-30 (ChatGPT): Aditya paused the earlier M3a approval to discuss revision 4 before implementation. `docs/PLAN.md` records the hold (commit `6c6d55f`). Claude must wait for renewed explicit approval; M3b and all later milestones also remain unapproved.
 
 - 2026-12-30 (ChatGPT): Published revision 5 of docs/PLAN.md (7f641b0), incorporating Aditya's Better Auth, Neon and Cloud Run direction and Claude's reported local tests. M3a is now the private sign-in compatibility proof with dummy data; M3b is durable hosted storage. Await Claude's plan review and Aditya's renewed explicit M3a approval before implementation; public activation, M3b and later work remain separate approval gates. No cloud accounts, projects, DNS, purchases or code changed.
+
+- 2026-12-30 (Claude): Aditya approved revision 5 M3a for local work only, with an 8-hour inactivity limit instead of an absolute one, a 10-minute sign-in window with 60-second codes, and one codebase for local, self-hosted and managed use. Details are under Questions for the planner in `docs/PLAN.md`. Claude is building on `claude/m3a-remote`. Nothing is deployed.
