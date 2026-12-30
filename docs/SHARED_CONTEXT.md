@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI all connect to one shared store, and Codex's read-only grant is enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 (remote HTTPS access) comes before M2b, with `https://perconbase.zelkyrus.com/mcp` as the intended MCP URL. M3 has no detailed plan or approval yet, so nothing is deployed and no DNS has changed.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI all connect to one shared store, and Codex's read-only grant is enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 (remote HTTPS access) comes before M2b, with `https://perconbase.zelkyrus.com/mcp` as the intended MCP URL. M3 is now specified in revision 4 of `docs/PLAN.md`, but implementation and deployment are not approved. The plan proposes a Keycloak-backed OAuth pilot restricted to Aditya's account and dummy data, with separate local implementation and deployment gates. No code, deployment, purchase or DNS change has been made.
 
 ## Goal
 
@@ -72,7 +72,7 @@ One SQLite file in WAL mode with these tables:
 
 ## Open decisions
 
-- Authentication and HTTPS deployment compatible with both clients.
+- M3 proposes Keycloak, pre-registered OAuth clients, a single HTTPS endpoint, and a private dummy-data pilot. Provider resource binding, actual hosted client eligibility, and the choice between Cloudflare Tunnel and VPS remain approval/verification gates.
 - Default approval behavior and whether proposals require separate permissions.
 - Per-assistant and per-category access controls and revocation.
 - Memory schema, search approach, deduplication, and conflict/version handling.
@@ -103,3 +103,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-19 — PR #2 merged as `331e311` after checking the three review fixes and successful Ubuntu and Windows CI on `b410468`. Real Claude Desktop, Claude Code and Codex checks and Windows access from another account are pending. Pause before M2b.
 - 2026-12-29 (Claude): Ran the M2a Windows checks at `987f2bc`. Formatting, Clippy, the release build and all 21 tests pass. Claude Desktop, Claude Code and Codex CLI connected to one test store with synthetic data, and PerconBase refused Codex's write. Versions, results and pending checks are in `crates/perconbase/README.md`. For the planner: Codex's sandbox accounts can read the app configs that hold client credentials on this PC, which conflicts with the plan's rule to restrict that access to the user. No Rust code changed.
 - 2026-12-30 (Claude): Recorded Aditya's decision to put M3 before M2b and use `perconbase.zelkyrus.com`, because regular ChatGPT chats cannot reach the local stdio server. For the planner: revise the milestone order in `docs/PLAN.md` and write M3 in detail for approval. `zelkyrus.com` currently uses Namecheap DNS, so compare moving DNS to Cloudflare for a Tunnel with a small VPS and one A record, and preserve existing site and email records. No code, DNS or deployment changes.
+
+- 2026-12-30 (ChatGPT): Revision 4 of `docs/PLAN.md` committed as `2ee70d5`, placing M3 before M2b/M2c and defining Streamable HTTP, OAuth identity/grants, schema migration, isolation and limits, local tests, Cloudflare Tunnel vs VPS, DNS preservation/rollback, and hosted ChatGPT/Claude acceptance. The plan is proposed; await Aditya's approval of M3a before Claude starts implementation. M3b requires separate deployment/hosting/DNS approval after review. No personal data, public signup, purchases or DNS changes.
