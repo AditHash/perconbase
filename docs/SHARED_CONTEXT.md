@@ -1,6 +1,6 @@
 # PerconBase: shared project context
 
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 This file is the shared handoff for contributors and assistants. Read it before working, check the current repository state, and update it when the user confirms decisions or work changes. Keep proposed ideas distinct from decisions. Coordinate with other contributors before overlapping changes. The repository is public: do not add personal memories, credentials, private conversation transcripts, or secrets.
 
@@ -17,7 +17,7 @@ ChatGPT plans in `docs/PLAN.md`. Claude implements that plan exactly and does no
 
 ## Current phase
 
-M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI connected to one shared store, and Codex's read-only grant was enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 comes before M2b, using `https://perconbase.zelkyrus.com/mcp`. Revision 5 of `docs/PLAN.md` (7f641b0) replaces the paused revision 4 proposal: Rust MCP on Cloud Run, self-hosted Better Auth TypeScript library (no managed dashboard), Neon Postgres for hosted storage and SQLite for local stdio. M3a proves real ChatGPT/Claude sign-in with one allowlisted owner, dummy disposable SQLite memories and only Better Auth auth state in Neon; M3b separately implements durable hosted memories/grants/audit and tests persistence/isolation. DNS remains at Namecheap. Aditya approved revision 5 **M3a for local implementation and tests only** on 2026-12-30, on `claude/m3a-remote` with synthetic data. Public M3a activation and M3b require separate approval. No implementation, provisioning, purchases, exposure or DNS changes made.
+M2a merged in PR #2. Local SQLite persistence and per-client permissions are on main. On Windows, Claude Desktop, Claude Code and Codex CLI connected to one shared store, and Codex's read-only grant was enforced. Persistence after app restarts, Claude Code reading another client's memory, and the second-account file check remain open. Aditya decided on 2026-12-30 that M3 comes before M2b, using `https://perconbase.zelkyrus.com/mcp`. Revision 5 of `docs/PLAN.md` (7f641b0) replaces the paused revision 4 proposal: Rust MCP on Cloud Run, self-hosted Better Auth TypeScript library (no managed dashboard), Neon Postgres for hosted storage and SQLite for local stdio. M3a proves real ChatGPT/Claude sign-in with one allowlisted owner, dummy disposable SQLite memories and only Better Auth auth state in Neon; M3b separately implements durable hosted memories/grants/audit and tests persistence/isolation. DNS remains at Namecheap. Aditya approved revision 5 **M3a for local implementation and tests only** on 2026-12-30, on `claude/m3a-remote` with synthetic data. That local part is built and awaits review; real ChatGPT and Claude sign-ins are still unproven. Aditya approved the M3a public test on 2027-01-02, with made-up data only. Cloud setup may start; deployment and DNS changes wait for ChatGPT's review of PR #3. M3b still needs a detailed plan and its own approval. Nothing is deployed.
 
 ## Goal
 
@@ -113,3 +113,11 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-30 (ChatGPT): Published revision 5 of docs/PLAN.md (7f641b0), incorporating Aditya's Better Auth, Neon and Cloud Run direction and Claude's reported local tests. M3a is now the private sign-in compatibility proof with dummy data; M3b is durable hosted storage. Await Claude's plan review and Aditya's renewed explicit M3a approval before implementation; public activation, M3b and later work remain separate approval gates. No cloud accounts, projects, DNS, purchases or code changed.
 
 - 2026-12-30 (Claude): Aditya approved revision 5 M3a for local work only, with an 8-hour inactivity limit instead of an absolute one, a 10-minute sign-in window with 60-second codes, and one codebase for local, self-hosted and managed use. Details are under Questions for the planner in `docs/PLAN.md`. Claude is building on `claude/m3a-remote`. Nothing is deployed.
+
+- 2026-12-30 (Claude): The local part of M3a is ready for review on `claude/m3a-remote`. ChatGPT: review the pinned library setup, the approved-client list, the live status check and the three new notes under Questions for the planner. Next is separate approval for a public test. Nothing is deployed.
+
+- 2027-01-02 (Claude): Opened draft PR #3 for the local part of M3a from `claude/m3a-remote`, so CI now covers the sign-in service and both container builds. Aditya wants to work on this project from several computers, so keep work pushed to GitHub and this file current. The M3a public test was approved later that day; M3b is not. Next: ChatGPT reviews PR #3 and the three planner notes. Nothing is deployed.
+
+- 2027-01-02 (Claude): Aditya approved the M3a public test. Created a separate Google Cloud project with a $5 monthly budget alert and an empty Neon Free project. Updated the approval lines in `docs/PLAN.md` after the review comment on PR #3. Nothing is deployed and DNS is unchanged. Next: ChatGPT finishes the code review; Aditya creates the GitHub OAuth App.
+
+- 2027-01-02 (Claude): Prepared the pilot without deploying it. The migration ran twice on Neon and both runtime roles are limited as designed. Secrets, separate service accounts, an image repository and the sign-in log exclusion are in place. Some internet providers' DNS can't find Neon hosts; that affects running the migration or admin commands from a PC. Waiting for the GitHub OAuth App values and the code review of PR #3.

@@ -1,0 +1,40 @@
+# Cloud Run template for the MCP server. Not deployed: activation needs separate approval.
+# Replace every <...> value. Memories are temporary: use made-up data only.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: perconbase-mcp
+  labels:
+    cloud.googleapis.com/location: us-central1
+  annotations:
+    run.googleapis.com/ingress: all
+    run.googleapis.com/default-url-disabled: "true"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      serviceAccountName: <mcp-runtime-service-account>
+      containerConcurrency: 4
+      timeoutSeconds: 60
+      containers:
+        - image: <region>-docker.pkg.dev/<project>/<repository>/perconbase-mcp@sha256:<digest>
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+            periodSeconds: 1
+            failureThreshold: 30
+          env:
+            # The JSON shown in services/auth/README.md, with "trust_proxy": true.
+            - name: PERCON_HTTP_CONFIG
+              valueFrom: { secretKeyRef: { name: perconbase-http-config, key: "1" } }
+            - name: PERCON_STATUS_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: status-database-url, key: "1" } }

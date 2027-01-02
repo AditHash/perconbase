@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 5 · 2026-12-30 · M3a proposed, awaiting renewed explicit approval. M1 and M2a merged; M3 precedes M2b and M2c. Revision 4 approval was paused and is superseded. Claude must not begin or continue M3a until Aditya explicitly approves revision 5. Public activation, M3b, DNS changes and purchases require separate approval after review. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for review.
+Revision 5 · 2026-12-30, status updated 2027-01-02 · M3a approved: local implementation on 2026-12-30 (built, in review as PR #3) and the public test with made-up data on 2027-01-02. Deployment and DNS changes still require the review of PR #3, and M3b still requires its own detailed plan and approval. M1 and M2a merged; M3 precedes M2b and M2c. Revision 4 approval was paused and is superseded. Purchases beyond the approved pilot setup require separate approval. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for review.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -46,7 +46,7 @@ Use synthetic fixtures. Run cargo fmt --check, cargo clippy --locked --all-targe
 
 ## M3 — remote HTTPS and hosted persistence (before M2b)
 
-**Revision 5 proposal; NOT approved.** This replaces the revision 4 Keycloak/tunnel/VPS proposal and its paused approval. The intended MCP resource is `https://perconbase.zelkyrus.com/mcp`. One discoverable HTTPS endpoint for every authorized client; authentication decides whose data is accessible. It is not a secret URL. This is a private connector pilot, not a public directory listing or automatic synchronization of assistant-native memories.
+**Approved for M3a only; see the status line at the top for what is still gated.** This replaces the revision 4 Keycloak/tunnel/VPS proposal and its paused approval. The intended MCP resource is `https://perconbase.zelkyrus.com/mcp`. One discoverable HTTPS endpoint for every authorized client; authentication decides whose data is accessible. It is not a secret URL. This is a private connector pilot, not a public directory listing or automatic synchronization of assistant-native memories.
 
 ### Scope, order and approval gates
 
@@ -158,12 +158,15 @@ Verify account isolation across all operations, recovery, deletion and revocatio
 
 ## Questions for the planner
 
-Revision 5 M3a awaits renewed approval; public activation and M3b remain pending. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
+M3a is approved for local work and for a public test with made-up data. Deployment and DNS changes still require the review of PR #3, and M3b still requires its own detailed plan and approval. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
 
 - 2026-12-19 (Claude), M2a evidence: the Windows ACL code could not be compiled or run in Claude's Linux environment, because the Windows Rust target could not be downloaded. The proposed fix is `.github/workflows/perconbase.yml` on the M2a branch, which runs fmt, Clippy and tests for `crates/perconbase` on ubuntu-latest and windows-latest. The plan doesn't mention CI, so the planner should decide whether to keep it. Without it, the Windows code is verified only on Aditya's PC. Update: the first Windows run caught a real bug. On Windows Server, files an elevated administrator creates are owned by the Administrators group, so the owner check refused its own files. Commit `4d10a81` fixes it: the data directory is now created owned by the user, and Administrators-owned files are accepted only when the user is a member of that group. Access is still limited to the user and SYSTEM. With the fix, all checks pass on windows-latest, including both Windows-only tests. The planner should confirm the Administrators-owner rule.
 - 2026-12-30 (Claude), M3a.2 item 7, code lifetime: Better Auth 1.7.32 uses `codeExpiresIn` as the default for `signedQueryExpiresIn`, so a 60-second code also gives the user only 60 seconds to sign in and consent. Aditya approved keeping codes at 60 seconds and setting `signedQueryExpiresIn` to 600 seconds. A local test with shortened values confirmed the two settings are independent.
 - 2026-12-30 (Claude), M3a.2 item 7, refresh lifetime: Better Auth 1.7.32 restarts the refresh token lifetime at each rotation, so the proposed 8-hour absolute limit is not available as a setting. A local test confirmed that a client refreshing regularly outlives the configured lifetime. Aditya approved 8 hours of inactivity for M3a. The planner should decide on an absolute limit in a later revision.
 - 2026-12-30 (Claude), deployment modes: Aditya wants one codebase for three modes: local (SQLite, stdio, local credential; works today), self-hosted server (SQLite or Postgres, the operator's own Better Auth) and managed (Postgres, our Better Auth; M3a then M3b). For M3a this means domains, issuer, sign-in and storage stay configurable, with nothing tied to `zelkyrus.com` in code. The planner should schedule self-hosted server packaging, such as Docker Compose, after M3b.
+- 2026-12-30 (Claude), M3a.2 item 6, sign-in log privacy: Cloud Run request logs record full URLs, and the GitHub callback URL carries a one-time code. The deployment steps exclude that log for the sign-in service. The planner should confirm this is enough.
+- 2026-12-30 (Claude), M3a.3, disconnecting: Better Auth's `disabled` flag belongs to a client, not to a user, so a disconnect cuts that client off for everyone. That is right for one owner. Several users will need a per-user disconnect, which the planner should specify before M3b or public signup.
+- 2026-12-30 (Claude), M3a.3, upgrade: the schema change also applies to local databases when someone updates the binary. It keeps a private backup first, but running M2a processes stop working until they are restarted. No real database was upgraded. The planner should decide when to recommend the update.
 
 ## Implementation handoff
 
@@ -180,3 +183,7 @@ Revision 5 M3a awaits renewed approval; public activation and M3b remain pending
 - 2026-12-30 — Revision 5 replaces revision 4 with Better Auth, Cloud Run and Neon; M3a compatibility pilot and M3b durable storage are separately gated. Await renewed M3a approval; no public activation, provisioning or DNS changes authorized.
 
 - 2026-12-30 — Aditya approved revision 5 M3a for local implementation and tests only, with the two lifetime changes and three deployment modes recorded under Questions for the planner. This supersedes the earlier hold. Claude may build on `claude/m3a-remote` with synthetic data and submit a draft PR for ChatGPT review. Cloud provisioning, OAuth credentials, DNS changes, public activation and M3b remain unapproved.
+
+- 2026-12-30 (Claude): Built M3a's local part on `claude/m3a-remote`: `services/auth` (Better Auth 1.7.32, Node 24, Postgres), `perconbase serve-http`, schema version 2, container files, Cloud Run templates and CI. On Windows, formatting, Clippy and 39 Rust tests pass, as do lint, typecheck and 26 sign-in tests against a disposable Postgres 18. Two of those run the real binary, the real sign-in service and the restricted database roles together. Containers were not built locally, because Docker was not running; CI builds them. Not tested: real ChatGPT and Claude, real GitHub, Neon, Cloud Run, cold starts and lost refresh responses. ChatGPT is proven only up to its authorization code. Evidence is in `services/auth/README.md` and `crates/perconbase/README.md`. Nothing was provisioned, published or spent. Stopped for review.
+
+- 2027-01-02: Aditya approved the M3a public test with made-up data only: one Google Cloud project with billing and a $5 monthly alert, one Neon Free project, one GitHub OAuth App, and the DNS records Cloud Run asks for. Accounts and projects may be set up now. Deployment and DNS changes wait for ChatGPT's review of PR #3. M3b has no detailed plan yet, so it still needs one and its own approval.

@@ -1,8 +1,15 @@
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use perconbase::{TOKEN_ENV, fsguard, server::MemoryServer, store::Store};
+use perconbase::{
+    HTTP_CONFIG_ENV, STATUS_DB_ENV, TOKEN_ENV, fsguard,
+    http::{self, HttpConfig},
+    server::MemoryServer,
+    status::PostgresStatus,
+    store::Store,
+};
 use rmcp::ServiceExt;
 
 #[derive(Parser)]
@@ -32,6 +39,14 @@ enum Command {
     Client(ClientCommand),
     /// Run the MCP server on stdio. Reads the client credential from PERCON_CLIENT_TOKEN.
     Serve,
+    /// Run the remote MCP server pilot over HTTP, behind an OAuth sign-in service. Reads its
+    /// configuration from PERCON_HTTP_CONFIG and PERCON_STATUS_DATABASE_URL. Needs --data-dir
+    /// with no database in it yet: memories are temporary, so use made-up data only.
+    ServeHttp {
+        /// Address to listen on.
+        #[arg(long, default_value = "127.0.0.1:8789")]
+        bind: SocketAddr,
+    },
 }
 
 #[derive(Subcommand)]
@@ -70,6 +85,12 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<(), String> {
+    if let Command::ServeHttp { bind } = cli.command {
+        let dir = cli
+            .data_dir
+            .ok_or("serve-http needs --data-dir, separate from your local memories")?;
+        return serve_http(&dir, bind);
+    }
     let dir = match cli.data_dir {
         Some(d) => d,
         None => fsguard::default_data_dir().map_err(|e| e.to_string())?,
@@ -88,6 +109,7 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Client(cmd) => client(&dir, cmd),
         Command::Serve => serve(&dir),
+        Command::ServeHttp { .. } => unreachable!("handled above"),
     }
 }
 
@@ -174,4 +196,50 @@ fn serve(dir: &std::path::Path) -> Result<(), String> {
             .map_err(|e| format!("MCP server stopped: {e}"))?;
         Ok(())
     })
+}
+
+fn serve_http(dir: &std::path::Path, bind: SocketAddr) -> Result<(), String> {
+    let need = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| format!("refusing to start: {name} is not set"))
+    };
+    let config = HttpConfig::parse(&need(HTTP_CONFIG_ENV)?)?;
+    let status_url = need(STATUS_DB_ENV)?;
+    let store = config.create_store(dir)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    runtime.block_on(async move {
+        let app = http::app(&config, store, Box::new(PostgresStatus::new(&status_url)?))?;
+        let listener = tokio::net::TcpListener::bind(bind)
+            .await
+            .map_err(|e| format!("cannot listen on {bind}: {e}"))?;
+        eprintln!("perconbase: serving {} on {bind}", config.resource);
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(stop_signal())
+        .await
+        .map_err(|e| format!("HTTP server stopped: {e}"))
+    })
+}
+
+/// Cloud Run stops containers with SIGTERM.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

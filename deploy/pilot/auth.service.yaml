@@ -1,0 +1,56 @@
+# Cloud Run template for the sign-in service. Not deployed: activation needs separate approval.
+# Replace every <...> value. Secrets stay in Secret Manager, never in this file.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: perconbase-auth
+  labels:
+    cloud.googleapis.com/location: us-central1
+  annotations:
+    run.googleapis.com/ingress: all
+    # The public address is the mapped domain, not *.run.app.
+    run.googleapis.com/default-url-disabled: "true"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      serviceAccountName: <auth-runtime-service-account>
+      containerConcurrency: 8
+      timeoutSeconds: 20
+      containers:
+        - image: <region>-docker.pkg.dev/<project>/<repository>/perconbase-auth@sha256:<digest>
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+            periodSeconds: 1
+            failureThreshold: 30
+          env:
+            - name: AUTH_BIND
+              value: 0.0.0.0
+            - name: TRUST_PROXY
+              value: "true"
+            - name: AUTH_PUBLIC_URL
+              value: https://<auth-host>
+            - name: MCP_RESOURCE_URL
+              value: https://<mcp-host>/mcp
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: auth-database-url, key: "1" } }
+            - name: BETTER_AUTH_SECRET
+              valueFrom: { secretKeyRef: { name: better-auth-secret, key: "1" } }
+            - name: GITHUB_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: github-client-id, key: "1" } }
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: github-client-secret, key: "1" } }
+            - name: OWNER_GITHUB_ID
+              valueFrom: { secretKeyRef: { name: owner-github-id, key: "1" } }
+            - name: OWNER_SUBJECT
+              valueFrom: { secretKeyRef: { name: owner-subject, key: "1" } }
