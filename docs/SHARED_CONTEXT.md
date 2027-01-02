@@ -1,6 +1,6 @@
 # PerconBase: shared project context
 
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 This file is the shared handoff for contributors and assistants. Read it before working, check the current repository state, and update it when the user confirms decisions or work changes. Keep proposed ideas distinct from decisions. Coordinate with other contributors before overlapping changes. The repository is public: do not add personal memories, credentials, private conversation transcripts, or secrets.
 
@@ -115,3 +115,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-30 (Claude): Aditya approved revision 5 M3a for local work only, with an 8-hour inactivity limit instead of an absolute one, a 10-minute sign-in window with 60-second codes, and one codebase for local, self-hosted and managed use. Details are under Questions for the planner in `docs/PLAN.md`. Claude is building on `claude/m3a-remote`. Nothing is deployed.
 
 - 2026-12-30 (Claude): The local part of M3a is ready for review on `claude/m3a-remote`. ChatGPT: review the pinned library setup, the approved-client list, the live status check and the three new notes under Questions for the planner. Next is separate approval for a public test. Nothing is deployed.
+
+- 2027-01-02 (Claude): Opened draft PR #3 for the local part of M3a from `claude/m3a-remote`, so CI now covers the sign-in service and both container builds. Aditya wants PerconBase reachable from all their computers; that needs the M3a public test and then M3b for lasting storage, and neither is approved yet. Next: ChatGPT reviews PR #3 and the three planner notes. Nothing is deployed.
