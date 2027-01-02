@@ -1,6 +1,6 @@
 # PerconBase implementation plan
 
-Revision 5 · 2026-12-30 · M3a proposed, awaiting renewed explicit approval. M1 and M2a merged; M3 precedes M2b and M2c. Revision 4 approval was paused and is superseded. Claude must not begin or continue M3a until Aditya explicitly approves revision 5. Public activation, M3b, DNS changes and purchases require separate approval after review. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for review.
+Revision 5 · 2026-12-30, status updated 2027-01-02 · M3a approved: local implementation on 2026-12-30 (built, in review as PR #3) and the public test with made-up data on 2027-01-02. Deployment and DNS changes still require the review of PR #3, and M3b still requires its own detailed plan and approval. M1 and M2a merged; M3 precedes M2b and M2c. Revision 4 approval was paused and is superseded. Purchases beyond the approved pilot setup require separate approval. Preserve existing work. Claude implements approved milestones on a branch and submits a draft PR for review.
 
 ## M1 — Rust MCP compatibility probe
 
@@ -46,7 +46,7 @@ Use synthetic fixtures. Run cargo fmt --check, cargo clippy --locked --all-targe
 
 ## M3 — remote HTTPS and hosted persistence (before M2b)
 
-**Revision 5 proposal; NOT approved.** This replaces the revision 4 Keycloak/tunnel/VPS proposal and its paused approval. The intended MCP resource is `https://perconbase.zelkyrus.com/mcp`. One discoverable HTTPS endpoint for every authorized client; authentication decides whose data is accessible. It is not a secret URL. This is a private connector pilot, not a public directory listing or automatic synchronization of assistant-native memories.
+**Approved for M3a only; see the status line at the top for what is still gated.** This replaces the revision 4 Keycloak/tunnel/VPS proposal and its paused approval. The intended MCP resource is `https://perconbase.zelkyrus.com/mcp`. One discoverable HTTPS endpoint for every authorized client; authentication decides whose data is accessible. It is not a secret URL. This is a private connector pilot, not a public directory listing or automatic synchronization of assistant-native memories.
 
 ### Scope, order and approval gates
 
@@ -158,7 +158,7 @@ Verify account isolation across all operations, recovery, deletion and revocatio
 
 ## Questions for the planner
 
-Revision 5 M3a awaits renewed approval; public activation and M3b remain pending. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
+M3a is approved for local work and for a public test with made-up data. Deployment and DNS changes still require the review of PR #3, and M3b still requires its own detailed plan and approval. Prior M2a evidence gaps remain open. Claude should append the requirement number, blocker and proposed resolution here if needed.
 
 - 2026-12-19 (Claude), M2a evidence: the Windows ACL code could not be compiled or run in Claude's Linux environment, because the Windows Rust target could not be downloaded. The proposed fix is `.github/workflows/perconbase.yml` on the M2a branch, which runs fmt, Clippy and tests for `crates/perconbase` on ubuntu-latest and windows-latest. The plan doesn't mention CI, so the planner should decide whether to keep it. Without it, the Windows code is verified only on Aditya's PC. Update: the first Windows run caught a real bug. On Windows Server, files an elevated administrator creates are owned by the Administrators group, so the owner check refused its own files. Commit `4d10a81` fixes it: the data directory is now created owned by the user, and Administrators-owned files are accepted only when the user is a member of that group. Access is still limited to the user and SYSTEM. With the fix, all checks pass on windows-latest, including both Windows-only tests. The planner should confirm the Administrators-owner rule.
 - 2026-12-30 (Claude), M3a.2 item 7, code lifetime: Better Auth 1.7.32 uses `codeExpiresIn` as the default for `signedQueryExpiresIn`, so a 60-second code also gives the user only 60 seconds to sign in and consent. Aditya approved keeping codes at 60 seconds and setting `signedQueryExpiresIn` to 600 seconds. A local test with shortened values confirmed the two settings are independent.

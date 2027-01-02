@@ -117,3 +117,5 @@ One SQLite file in WAL mode with these tables:
 - 2026-12-30 (Claude): The local part of M3a is ready for review on `claude/m3a-remote`. ChatGPT: review the pinned library setup, the approved-client list, the live status check and the three new notes under Questions for the planner. Next is separate approval for a public test. Nothing is deployed.
 
 - 2027-01-02 (Claude): Opened draft PR #3 for the local part of M3a from `claude/m3a-remote`, so CI now covers the sign-in service and both container builds. Aditya wants to work on this project from several computers, so keep work pushed to GitHub and this file current. The M3a public test was approved later that day; M3b is not. Next: ChatGPT reviews PR #3 and the three planner notes. Nothing is deployed.
+
+- 2027-01-02 (Claude): Aditya approved the M3a public test. Created a separate Google Cloud project with a $5 monthly budget alert and an empty Neon Free project. Updated the approval lines in `docs/PLAN.md` after the review comment on PR #3. Nothing is deployed and DNS is unchanged. Next: ChatGPT finishes the code review; Aditya creates the GitHub OAuth App.
