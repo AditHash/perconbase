@@ -116,4 +116,4 @@ One SQLite file in WAL mode with these tables:
 
 - 2026-12-30 (Claude): The local part of M3a is ready for review on `claude/m3a-remote`. ChatGPT: review the pinned library setup, the approved-client list, the live status check and the three new notes under Questions for the planner. Next is separate approval for a public test. Nothing is deployed.
 
-- 2027-01-02 (Claude): Opened draft PR #3 for the local part of M3a from `claude/m3a-remote`, so CI now covers the sign-in service and both container builds. Aditya wants PerconBase reachable from all their computers; that needs the M3a public test and then M3b for lasting storage, and neither is approved yet. Next: ChatGPT reviews PR #3 and the three planner notes. Nothing is deployed.
+- 2027-01-02 (Claude): Opened draft PR #3 for the local part of M3a from `claude/m3a-remote`, so CI now covers the sign-in service and both container builds. Aditya wants to work on this project from several computers, so keep work pushed to GitHub and this file current. The M3a public test and M3b are not approved yet. Next: ChatGPT reviews PR #3 and the three planner notes. Nothing is deployed.
